@@ -1,33 +1,71 @@
-import { MINIMAL_COPY, URLS, type Lang, type ThemeMode } from './copy';
+import { MINIMAL_COPY, URLS, type ArtStyle, type Lang } from './copy';
 import { mountOrbitalHero } from './heroCanvas';
 
 export interface DomSiteCallbacks {
   readonly webglAvailable: boolean;
   readonly onSwitchToVertecs: () => void;
   readonly onToggleLang: () => void;
-  readonly onToggleTheme: () => void;
+  readonly onSelectStyle: (style: ArtStyle) => void;
 }
 
 export interface DomSiteHandle {
-  updateState(next: { lang: Lang; theme: ThemeMode }): void;
+  updateState(next: { lang: Lang; style: ArtStyle }): void;
   dispose(): void;
 }
 
+const BRAND_SVG = `
+<svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+  <circle cx="14" cy="14" r="7.2" stroke="currentColor" stroke-width="1.45"/>
+  <g transform="translate(14 14) rotate(-35)">
+    <ellipse cx="0" cy="0" rx="12.2" ry="4.1" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.15"/>
+    <circle cx="11.4" cy="-1.2" r="1.8" fill="currentColor"/>
+  </g>
+</svg>
+`;
+
 /**
- * Pure DOM ultra-minimalist whole-site fallback renderer (zero WebGL / zero Three.js).
- * Mirrors `vertecsSite.ts` 1:1: vast orbital centerpiece + single headline + 3 tactile pills.
+ * Pure DOM Architectural Gallery Fallback (zero WebGL / zero Three.js).
+ * 1:1 visual parity with `vertecsSite.ts` across all 3 gallery art directions & viewports.
  */
 export function mountDomWholeSite(
   container: HTMLElement,
-  initial: { lang: Lang; theme: ThemeMode },
+  initial: { lang: Lang; style: ArtStyle },
   callbacks: DomSiteCallbacks,
 ): DomSiteHandle {
   let lang: Lang = initial.lang;
-  let theme: ThemeMode = initial.theme;
+  let style: ArtStyle = initial.style;
   let copied = false;
   let copyTimer: number | null = null;
   let disposeCanvas: (() => void) | null = null;
   let disposed = false;
+
+  const switcherHtml = (extraClass: string) => {
+    const c = MINIMAL_COPY[lang];
+    const items: Array<{ id: ArtStyle; full: string; short: string }> = [
+      { id: 'obsidian', full: c.styleObsidian, short: c.styleObsidianShort },
+      { id: 'silk', full: c.styleSilk, short: c.styleSilkShort },
+      { id: 'porcelain', full: c.stylePorcelain, short: c.stylePorcelainShort },
+    ];
+    return `
+      <div class="gal-switcher ${extraClass}" role="tablist" aria-label="Visual direction">
+        ${items
+          .map(
+            (it) => `
+          <button
+            class="gal-seg ${style === it.id ? 'is-active' : ''}"
+            type="button"
+            role="tab"
+            aria-selected="${style === it.id}"
+            data-style="${it.id}"
+          >
+            <span class="label-full">${it.full}</span>
+            <span class="label-short">${it.short}</span>
+          </button>`,
+          )
+          .join('')}
+      </div>
+    `;
+  };
 
   const render = () => {
     if (disposed) return;
@@ -35,94 +73,101 @@ export function mountDomWholeSite(
     disposeCanvas = null;
 
     const c = MINIMAL_COPY[lang];
-    const wordmarkSrc =
-      theme === 'light'
-        ? '/brand/orbisloom-wordmark-transparent-light.svg'
-        : '/brand/orbisloom-wordmark-transparent-dark.svg';
-
     container.innerHTML = `
-      <div class="dom-site">
-        <div class="dom-ambient" aria-hidden="true"></div>
+      <div class="gal-site" data-style="${style}">
+        <div class="gal-ambient" aria-hidden="true"></div>
 
-        <header class="dom-topbar">
-          <a class="dom-brand" href="/" aria-label="OrbisLoom Home">
-            <img src="${wordmarkSrc}" alt="OrbisLoom" />
+        <header class="gal-topbar">
+          <a class="gal-brand" href="/" aria-label="OrbisLoom Home">
+            ${BRAND_SVG}
+            <span>OrbisLoom</span>
           </a>
-          <div class="dom-controls">
+
+          ${switcherHtml('gal-switcher-desktop')}
+
+          <div class="gal-controls">
             <button
               id="dom-btn-renderer"
-              class="dom-pill-ctrl ${callbacks.webglAvailable ? 'is-interactive' : 'is-static'}"
+              class="gal-ctrl ${callbacks.webglAvailable ? 'is-interactive' : 'is-static'}"
               type="button"
               ${callbacks.webglAvailable ? '' : 'disabled'}
-              title="${callbacks.webglAvailable ? 'Switch to Vertecs WebGL2 Renderer' : 'WebGL2 unavailable — DOM Fallback active'}"
+              title="${callbacks.webglAvailable ? 'Switch to Vertecs WebGL2' : 'WebGL2 unavailable'}"
             >
-              <span class="dom-dot"></span>
-              <span class="label-full">${c.rendererDom}</span>
-              <span class="label-short">${c.rendererDomShort}</span>
+              <span class="gal-dot"></span>
+              <span>${c.rendererDom}</span>
             </button>
-            <button id="dom-btn-lang" class="dom-pill-ctrl" type="button" aria-label="Toggle language">
+            <button id="dom-btn-lang" class="gal-ctrl" type="button" aria-label="Toggle language">
               ${lang === 'zh' ? 'EN' : '中文'}
-            </button>
-            <button id="dom-btn-theme" class="dom-pill-ctrl dom-pill-icon" type="button" aria-label="Toggle theme">
-              ${theme === 'light' ? '☾' : '☀'}
             </button>
           </div>
         </header>
 
-        <main class="dom-main">
-          <div class="dom-orb-wrap">
-            <canvas id="dom-orb-canvas" class="dom-orb-canvas" aria-label="OrbisLoom Orbital Emblem"></canvas>
+        <main class="gal-stage">
+          <div class="gal-canvas-wrap">
+            <canvas id="dom-orb-canvas" class="gal-canvas" aria-label="OrbisLoom Studio Artwork"></canvas>
           </div>
-
-          <section class="dom-hero">
-            <h1 class="dom-title">${c.title}</h1>
-            <div class="dom-actions">
-              <a class="dom-btn dom-btn-primary" href="${URLS.benchmarks}" target="_blank" rel="noopener">
-                ${c.ctaBench}
-              </a>
-              <div class="dom-actions-secondary">
-                <button id="dom-btn-install" class="dom-btn dom-btn-ghost dom-btn-mono" type="button">
-                  <span class="dom-copy-label ${copied ? 'is-copied' : ''}">${copied ? c.copied : `$ ${c.installCmd}`}</span>
-                </button>
-                <a class="dom-btn dom-btn-ghost" href="${URLS.github}" target="_blank" rel="noopener">${c.ctaGithub}</a>
-              </div>
-            </div>
-          </section>
         </main>
 
-        <footer class="dom-bottombar">
-          <div class="dom-foot-left">
-            <span class="dom-foot-status">${c.domFootNote}</span>
+        <footer class="gal-footer">
+          ${switcherHtml('gal-switcher-mobile')}
+
+          <div class="gal-footer-left">
+            <p class="gal-subtag">${c.subTag}  ·  ${c.domFootNote}</p>
+            <h1 class="gal-title">${c.title}</h1>
           </div>
-          <nav class="dom-foot-links" aria-label="Quick links">
-            <a href="${URLS.demoOrig}" target="_blank" rel="noopener">
-              <span class="label-full">${c.linkOrig}</span>
-              <span class="label-short">${c.linkOrigShort}</span>
-            </a>
-            <a href="${URLS.demoVert}" target="_blank" rel="noopener">
-              <span class="label-full">${c.linkVert}</span>
-              <span class="label-short">${c.linkVertShort}</span>
-            </a>
-            <a class="dom-link-docs" href="${URLS.docs}" target="_blank" rel="noopener">${c.linkDocs}</a>
-          </nav>
+
+          <div class="gal-footer-right">
+            <div class="gal-ctas">
+              <a class="gal-btn gal-btn-solid" href="${URLS.benchmarks}" target="_blank" rel="noopener">
+                ${c.ctaBench}
+              </a>
+              <div class="gal-ctas-sub">
+                <button id="dom-btn-install" class="gal-btn gal-btn-ghost gal-btn-mono" type="button">
+                  <span class="gal-copy-label ${copied ? 'is-copied' : ''}">${copied ? c.copied : `$ ${c.installCmd}`}</span>
+                </button>
+                <a class="gal-btn gal-btn-ghost" href="${URLS.github}" target="_blank" rel="noopener">${c.ctaGithub}</a>
+              </div>
+            </div>
+
+            <div class="gal-meta-row">
+              <span class="gal-mobile-tag">${c.domFootNote}  ·  VERTECS 0.2</span>
+              <nav class="gal-links" aria-label="Quick links">
+                <a href="${URLS.demoOrig}" target="_blank" rel="noopener">
+                  <span class="label-full">${c.linkOrig}</span>
+                  <span class="label-short">${c.linkOrigShort}</span>
+                </a>
+                <a href="${URLS.demoVert}" target="_blank" rel="noopener">
+                  <span class="label-full">${c.linkVert}</span>
+                  <span class="label-short">${c.linkVertShort}</span>
+                </a>
+                <a class="gal-link-docs" href="${URLS.docs}" target="_blank" rel="noopener">${c.linkDocs}</a>
+              </nav>
+            </div>
+          </div>
         </footer>
       </div>
     `;
 
     const canvas = container.querySelector<HTMLCanvasElement>('#dom-orb-canvas');
     if (canvas) {
-      disposeCanvas = mountOrbitalHero(canvas);
+      disposeCanvas = mountOrbitalHero(canvas, () => style);
     }
+
+    container.querySelectorAll<HTMLButtonElement>('[data-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.style as ArtStyle;
+        if (next) callbacks.onSelectStyle(next);
+      });
+    });
 
     container.querySelector('#dom-btn-renderer')?.addEventListener('click', () => {
       if (callbacks.webglAvailable) callbacks.onSwitchToVertecs();
     });
     container.querySelector('#dom-btn-lang')?.addEventListener('click', () => callbacks.onToggleLang());
-    container.querySelector('#dom-btn-theme')?.addEventListener('click', () => callbacks.onToggleTheme());
     container.querySelector('#dom-btn-install')?.addEventListener('click', () => {
       navigator.clipboard?.writeText(MINIMAL_COPY[lang].installCmd);
       copied = true;
-      const el = container.querySelector('.dom-copy-label');
+      const el = container.querySelector('.gal-copy-label');
       if (el) {
         el.textContent = MINIMAL_COPY[lang].copied;
         el.classList.add('is-copied');
@@ -130,7 +175,7 @@ export function mountDomWholeSite(
       if (copyTimer) clearTimeout(copyTimer);
       copyTimer = window.setTimeout(() => {
         copied = false;
-        const label = container.querySelector('.dom-copy-label');
+        const label = container.querySelector('.gal-copy-label');
         if (label) {
           label.textContent = `$ ${MINIMAL_COPY[lang].installCmd}`;
           label.classList.remove('is-copied');
@@ -144,7 +189,7 @@ export function mountDomWholeSite(
   return {
     updateState(next) {
       lang = next.lang;
-      theme = next.theme;
+      style = next.style;
       render();
     },
     dispose() {

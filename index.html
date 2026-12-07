@@ -33,12 +33,9 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('orbisloom.theme');
-          if (t === 'light' || t === 'dark') {
-            document.documentElement.dataset.theme = t;
-          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-            document.documentElement.dataset.theme = 'light';
-          }
+          var qp = new URLSearchParams(location.search).get('style');
+          var s = qp || localStorage.getItem('orbisloom.style') || 'obsidian';
+          document.documentElement.dataset.theme = s === 'porcelain' ? 'light' : 'dark';
         } catch (e) {}
       })();
     </script>

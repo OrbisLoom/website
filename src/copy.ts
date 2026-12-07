@@ -1,9 +1,10 @@
 export type Lang = 'en' | 'zh';
-export type ThemeMode = 'dark' | 'light';
+export type ArtStyle = 'obsidian' | 'silk' | 'porcelain';
 export type RendererMode = 'vertecs' | 'dom';
 
 export interface MinimalCopy {
   readonly title: string;
+  readonly subTag: string;
   readonly installCmd: string;
   readonly copied: string;
   readonly ctaBench: string;
@@ -14,10 +15,12 @@ export interface MinimalCopy {
   readonly linkVert: string;
   readonly linkVertShort: string;
   readonly linkDocs: string;
-  readonly swapLoom: string;
-  readonly swapWire: string;
-  readonly swapShortLoom: string;
-  readonly swapShortWire: string;
+  readonly styleObsidian: string;
+  readonly styleObsidianShort: string;
+  readonly styleSilk: string;
+  readonly styleSilkShort: string;
+  readonly stylePorcelain: string;
+  readonly stylePorcelainShort: string;
   readonly rendererVertecs: string;
   readonly rendererVertecsShort: string;
   readonly rendererDom: string;
@@ -28,28 +31,32 @@ export interface MinimalCopy {
 export const MINIMAL_COPY: Record<Lang, MinimalCopy> = {
   en: {
     title: 'Weave Deterministic Worlds.',
+    subTag: 'VERTECS 0.2  ·  3D ECS ENGINE',
     installCmd: 'npm i @orbisloom/vertecs',
     copied: 'Copied ✓',
     ctaBench: 'Benchmarks & Demos  ↗',
     ctaBenchShort: 'Benchmarks & Demos  ↗',
     ctaGithub: 'GitHub  ↗',
-    linkOrig: 'Original Demo',
+    linkOrig: 'Original',
     linkOrigShort: 'Original',
-    linkVert: 'Vertecs Demo',
+    linkVert: 'Vertecs',
     linkVertShort: 'Vertecs',
     linkDocs: 'Docs',
-    swapLoom: 'Wireframe',
-    swapWire: 'Solid Loom',
-    swapShortLoom: 'Wire',
-    swapShortWire: 'Solid',
-    rendererVertecs: 'Vertecs WebGL2',
+    styleObsidian: '01 Obsidian',
+    styleObsidianShort: 'Obsidian',
+    styleSilk: '02 Silk Loom',
+    styleSilkShort: 'Silk',
+    stylePorcelain: '03 Porcelain',
+    stylePorcelainShort: 'Porcelain',
+    rendererVertecs: 'WebGL2',
     rendererVertecsShort: 'WebGL2',
-    rendererDom: 'DOM Fallback',
+    rendererDom: 'DOM',
     rendererDomShort: 'DOM',
-    domFootNote: 'DOM · Zero WebGL',
+    domFootNote: 'DOM Fallback',
   },
   zh: {
     title: '编织确定性的三维世界。',
+    subTag: 'VERTECS 0.2  ·  3D ECS 引擎',
     installCmd: 'npm i @orbisloom/vertecs',
     copied: '已复制 ✓',
     ctaBench: '基准报告与试玩  ↗',
@@ -60,15 +67,17 @@ export const MINIMAL_COPY: Record<Lang, MinimalCopy> = {
     linkVert: 'Vertecs 版',
     linkVertShort: 'Vertecs',
     linkDocs: '文档',
-    swapLoom: '线框模式',
-    swapWire: '织纬实体',
-    swapShortLoom: '线框',
-    swapShortWire: '实体',
-    rendererVertecs: 'Vertecs WebGL2',
+    styleObsidian: '01 黑曜石',
+    styleObsidianShort: '黑曜石',
+    styleSilk: '02 光丝织机',
+    styleSilkShort: '光丝',
+    stylePorcelain: '03 白画廊',
+    stylePorcelainShort: '白画廊',
+    rendererVertecs: 'WebGL2',
     rendererVertecsShort: 'WebGL2',
-    rendererDom: 'DOM 降级',
+    rendererDom: 'DOM',
     rendererDomShort: 'DOM',
-    domFootNote: 'DOM 降级 · 零 WebGL',
+    domFootNote: 'DOM 降级',
   },
 };
 
@@ -80,3 +89,7 @@ export const URLS = {
   npm: 'https://www.npmjs.com/package/@orbisloom/vertecs',
   docs: 'https://github.com/OrbisLoom/vertecs/blob/main/docs/architecture.md',
 } as const;
+
+export function isLightStyle(style: ArtStyle): boolean {
+  return style === 'porcelain';
+}

@@ -1,5 +1,5 @@
 import './styles.css';
-import type { Lang, RendererMode, ThemeMode } from './copy';
+import { isLightStyle, type ArtStyle, type Lang, type RendererMode } from './copy';
 import { mountDomWholeSite, type DomSiteHandle } from './domSite';
 import type { VertecsSiteHandle } from './vertecsSite';
 
@@ -23,8 +23,14 @@ function resolveInitialLang(): Lang {
   return navigator.language?.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
-function resolveInitialTheme(): ThemeMode {
-  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+function resolveInitialStyle(): ArtStyle {
+  const qp = new URLSearchParams(window.location.search).get('style');
+  if (qp === 'obsidian' || qp === 'silk' || qp === 'porcelain') return qp;
+  try {
+    const saved = localStorage.getItem('orbisloom.style');
+    if (saved === 'obsidian' || saved === 'silk' || saved === 'porcelain') return saved;
+  } catch { /* ignore */ }
+  return 'obsidian';
 }
 
 function resolveInitialRenderer(webglAvailable: boolean): RendererMode {
@@ -40,7 +46,7 @@ function resolveInitialRenderer(webglAvailable: boolean): RendererMode {
 
 const webglAvailable = detectWebGL2Support();
 let lang: Lang = resolveInitialLang();
-let theme: ThemeMode = resolveInitialTheme();
+let style: ArtStyle = resolveInitialStyle();
 let rendererMode: RendererMode = resolveInitialRenderer(webglAvailable);
 
 const app = document.getElementById('app')!;
@@ -48,24 +54,26 @@ let activeHandle: VertecsSiteHandle | DomSiteHandle | null = null;
 let mountSeq = 0;
 
 function syncDocAttrs(): void {
+  const light = isLightStyle(style);
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = theme === 'light' ? '#F8FAFC' : '#060913';
+  if (meta) meta.content = light ? '#F4F5F7' : '#050609';
 }
 
 function toggleLang(): void {
   lang = lang === 'zh' ? 'en' : 'zh';
   try { localStorage.setItem('orbisloom.lang', lang); } catch { /* ignore */ }
   syncDocAttrs();
-  activeHandle?.updateState({ lang, theme });
+  activeHandle?.updateState({ lang, style });
 }
 
-function toggleTheme(): void {
-  theme = theme === 'dark' ? 'light' : 'dark';
-  try { localStorage.setItem('orbisloom.theme', theme); } catch { /* ignore */ }
+function selectStyle(next: ArtStyle): void {
+  if (next === style && activeHandle) return;
+  style = next;
+  try { localStorage.setItem('orbisloom.style', style); } catch { /* ignore */ }
   syncDocAttrs();
-  activeHandle?.updateState({ lang, theme });
+  activeHandle?.updateState({ lang, style });
 }
 
 function switchRenderer(next: RendererMode): void {
@@ -78,7 +86,7 @@ function switchRenderer(next: RendererMode): void {
 
 function renderBootPlaceholder(): void {
   app.innerHTML = `
-    <div class="boot-stage" aria-label="Loading OrbisLoom Vertecs">
+    <div class="boot-stage" aria-label="Loading OrbisLoom">
       <div class="boot-ring"></div>
       <span class="boot-label">ORBISLOOM</span>
     </div>
@@ -115,11 +123,11 @@ async function mountActiveRenderer(): Promise<void> {
       if (seq !== mountSeq) return;
       activeHandle = mod.mountVertecsWholeSite(
         app,
-        { lang, theme },
+        { lang, style },
         {
           onSwitchToDom: () => switchRenderer('dom'),
           onToggleLang: toggleLang,
-          onToggleTheme: toggleTheme,
+          onSelectStyle: selectStyle,
         },
       );
       return;
@@ -131,12 +139,12 @@ async function mountActiveRenderer(): Promise<void> {
 
   activeHandle = mountDomWholeSite(
     app,
-    { lang, theme },
+    { lang, style },
     {
       webglAvailable,
       onSwitchToVertecs: () => switchRenderer('vertecs'),
       onToggleLang: toggleLang,
-      onToggleTheme: toggleTheme,
+      onSelectStyle: selectStyle,
     },
   );
 }

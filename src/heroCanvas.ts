@@ -1,25 +1,12 @@
+import type { ArtStyle } from './copy';
+
 /**
- * Lightweight, zero-dependency 3D Orbital Loom canvas echoing the OrbisLoom S-3 mark:
- * - Rotating geodesic wireframe globe (world entities & spatial mesh)
- * - Tilted -35° glowing orbital thread rings (woven ECS DAG streams)
- * - Live glowing packet nodes streaming along orbits + subtle pointer parallax
+ * Zero-dependency 2D Canvas studio artwork for DOM Fallback, supporting all 3 gallery art directions:
+ * - `obsidian`: Brushed matte obsidian core + hairline titanium gyro rings + degree ticks
+ * - `silk`: Flowing multi-phase luminous silk threads weaving around a dark mirror core
+ * - `porcelain`: Translucent frosted optical glass sphere + graphite bevel rings + soft floor shadow
  */
-
-interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
-}
-
-interface OrbitPacket {
-  orbitIdx: number;
-  angle: number;
-  speed: number;
-  size: number;
-  hue: 'cyan' | 'indigo' | 'white';
-}
-
-export function mountOrbitalHero(canvas: HTMLCanvasElement): () => void {
+export function mountOrbitalHero(canvas: HTMLCanvasElement, getStyle: () => ArtStyle): () => void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return () => {};
 
@@ -30,88 +17,246 @@ export function mountOrbitalHero(canvas: HTMLCanvasElement): () => void {
   let height = 480;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  // Pointer parallax state (smoothly damped)
   let targetTiltX = 0;
   let targetTiltY = 0;
   let tiltX = 0;
   let tiltY = 0;
 
-  // Build geodesic latitude & longitude vertices
-  const latRings = 7;
-  const lonRings = 12;
-  const spherePts: Vec3[] = [];
-  for (let i = 1; i < latRings; i++) {
-    const phi = (i / latRings) * Math.PI - Math.PI / 2;
-    const r = Math.cos(phi);
-    const y = Math.sin(phi);
-    const segs = 28;
-    for (let j = 0; j < segs; j++) {
-      const th = (j / segs) * Math.PI * 2;
-      spherePts.push({ x: Math.cos(th) * r, y, z: Math.sin(th) * r });
-    }
-  }
-
-  // Three woven orbital rings (main -35° brand ring + two subtle harmonic weaves)
-  const orbits = [
-    { radius: 1.46, tiltX: 0.42, tiltZ: -0.61, width: 2.3, alpha: 0.92 },
-    { radius: 1.62, tiltX: -0.52, tiltZ: 0.44, width: 1.2, alpha: 0.36 },
-    { radius: 1.24, tiltX: 0.88, tiltZ: -0.25, width: 1.0, alpha: 0.28 },
-  ];
-
-  const packets: OrbitPacket[] = [
-    { orbitIdx: 0, angle: 0.2, speed: 0.72, size: 4.4, hue: 'cyan' },
-    { orbitIdx: 0, angle: 2.3, speed: 0.72, size: 3.6, hue: 'white' },
-    { orbitIdx: 0, angle: 4.5, speed: 0.72, size: 4.0, hue: 'indigo' },
-    { orbitIdx: 1, angle: 1.1, speed: -0.48, size: 3.1, hue: 'cyan' },
-    { orbitIdx: 1, angle: 4.2, speed: -0.48, size: 2.8, hue: 'indigo' },
-    { orbitIdx: 2, angle: 0.7, speed: 0.56, size: 2.6, hue: 'white' },
-  ];
-
   function resize(): void {
     const rect = canvas.getBoundingClientRect();
-    width = Math.max(240, rect.width || 460);
-    height = Math.max(240, rect.height || 460);
+    width = Math.max(220, rect.width || 460);
+    height = Math.max(220, rect.height || 460);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
   }
 
-  function rotatePoint(p: Vec3, ax: number, ay: number, az: number): Vec3 {
-    // Rotate Y
-    const cy = Math.cos(ay);
-    const sy = Math.sin(ay);
-    const x1 = p.x * cy - p.z * sy;
-    const z1 = p.x * sy + p.z * cy;
-    // Rotate X
-    const cx = Math.cos(ax);
-    const sx = Math.sin(ax);
-    const y2 = p.y * cx - z1 * sx;
-    const z2 = p.y * sx + z1 * cx;
-    // Rotate Z
-    const cz = Math.cos(az);
-    const sz = Math.sin(az);
-    return {
-      x: x1 * cz - y2 * sz,
-      y: x1 * sz + y2 * cz,
-      z: z2,
-    };
+  function drawObsidian(t: number, cx: number, cy: number, r: number): void {
+    // Subtle dark studio rim glow
+    const halo = ctx!.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.9);
+    halo.addColorStop(0, 'rgba(148, 163, 184, 0.12)');
+    halo.addColorStop(0.55, 'rgba(30, 41, 59, 0.08)');
+    halo.addColorStop(1, 'rgba(5, 6, 9, 0)');
+    ctx!.fillStyle = halo;
+    ctx!.fillRect(0, 0, width, height);
+
+    // Back half of outer titanium gimbal ring (-35°)
+    ctx!.save();
+    ctx!.translate(cx, cy);
+    ctx!.rotate(-0.61 + tiltY * 0.08);
+    ctx!.strokeStyle = 'rgba(203, 213, 225, 0.22)';
+    ctx!.lineWidth = 4;
+    ctx!.beginPath();
+    ctx!.ellipse(0, 0, r * 1.72, r * 0.56, 0, Math.PI, Math.PI * 2);
+    ctx!.stroke();
+    ctx!.restore();
+
+    // Machined obsidian core sphere with realistic softbox reflection
+    const sphereGrad = ctx!.createRadialGradient(
+      cx - r * 0.32 + tiltY * 12,
+      cy - r * 0.36 + tiltX * 10,
+      r * 0.05,
+      cx,
+      cy,
+      r,
+    );
+    sphereGrad.addColorStop(0, '#333b48');
+    sphereGrad.addColorStop(0.28, '#141820');
+    sphereGrad.addColorStop(0.78, '#080a0f');
+    sphereGrad.addColorStop(1, '#1e293b');
+    ctx!.fillStyle = sphereGrad;
+    ctx!.beginPath();
+    ctx!.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
+    ctx!.fill();
+
+    // Precision equatorial luminous slit
+    ctx!.save();
+    ctx!.translate(cx, cy);
+    ctx!.rotate(-0.61);
+    ctx!.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+    ctx!.lineWidth = 1.6;
+    ctx!.beginPath();
+    ctx!.ellipse(0, 0, r * 0.92, r * 0.24, 0, 0, Math.PI);
+    ctx!.stroke();
+    ctx!.restore();
+
+    // Specular rim arc
+    ctx!.strokeStyle = 'rgba(241, 245, 249, 0.35)';
+    ctx!.lineWidth = 1.2;
+    ctx!.beginPath();
+    ctx!.arc(cx, cy, r * 0.92, -Math.PI * 0.85, -Math.PI * 0.2);
+    ctx!.stroke();
+
+    // Counter-rotating gunmetal middle ring
+    ctx!.save();
+    ctx!.translate(cx, cy);
+    ctx!.rotate(0.45 + Math.sin(t * 0.3) * 0.08);
+    ctx!.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+    ctx!.lineWidth = 2.2;
+    ctx!.beginPath();
+    ctx!.ellipse(0, 0, r * 1.38, r * 0.42, 0, 0, Math.PI * 2);
+    ctx!.stroke();
+    ctx!.restore();
+
+    // Front half of outer brushed-titanium azimuth ring + degree ticks + Vernier carriage
+    ctx!.save();
+    ctx!.translate(cx, cy);
+    ctx!.rotate(-0.61 + tiltY * 0.08);
+    const ringGrad = ctx!.createLinearGradient(-r * 1.7, 0, r * 1.7, 0);
+    ringGrad.addColorStop(0, 'rgba(148, 163, 184, 0.55)');
+    ringGrad.addColorStop(0.5, 'rgba(248, 250, 252, 0.92)');
+    ringGrad.addColorStop(1, 'rgba(148, 163, 184, 0.45)');
+    ctx!.strokeStyle = ringGrad;
+    ctx!.lineWidth = 4.5;
+    ctx!.beginPath();
+    ctx!.ellipse(0, 0, r * 1.72, r * 0.56, 0, 0, Math.PI);
+    ctx!.stroke();
+
+    // Sliding Vernier jewel bead
+    const ang = t * 0.55;
+    const vx = Math.cos(ang) * r * 1.72;
+    const vy = Math.sin(ang) * r * 0.56;
+    ctx!.fillStyle = '#F8FAFC';
+    ctx!.shadowColor = '#BAE6FD';
+    ctx!.shadowBlur = 12;
+    ctx!.beginPath();
+    ctx!.arc(vx, vy, 4.2, 0, Math.PI * 2);
+    ctx!.fill();
+    ctx!.restore();
   }
 
-  function project(p: Vec3, scale: number, cx: number, cy: number): { x: number; y: number; depth: number } {
-    const fov = 4.2;
-    const k = fov / (fov - p.z);
-    return {
-      x: cx + p.x * scale * k,
-      y: cy + p.y * scale * k,
-      depth: k,
-    };
+  function drawSilk(t: number, cx: number, cy: number, r: number): void {
+    const bg = ctx!.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.9);
+    bg.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
+    bg.addColorStop(0.5, 'rgba(99, 102, 241, 0.08)');
+    bg.addColorStop(1, 'rgba(4, 5, 10, 0)');
+    ctx!.fillStyle = bg;
+    ctx!.fillRect(0, 0, width, height);
+
+    // Mirror singularity core
+    const core = ctx!.createRadialGradient(cx - r * 0.25, cy - r * 0.28, r * 0.05, cx, cy, r * 0.78);
+    core.addColorStop(0, '#1e293b');
+    core.addColorStop(0.5, '#070912');
+    core.addColorStop(1, '#030408');
+    ctx!.fillStyle = core;
+    ctx!.beginPath();
+    ctx!.arc(cx, cy, r * 0.76, 0, Math.PI * 2);
+    ctx!.fill();
+
+    // 32 flowing gossamer silk orbital strands
+    ctx!.save();
+    ctx!.translate(cx, cy);
+    ctx!.globalCompositeOperation = 'lighter';
+    for (let s = 0; s < 32; s++) {
+      const sn = s / 32;
+      const rot = -0.61 + (sn - 0.5) * 1.35 + Math.sin(t * 0.25 + s) * 0.06 + tiltY * 0.15;
+      const rx = r * (1.15 + (s % 7) * 0.11);
+      const ry = r * (0.34 + (s % 5) * 0.14);
+      const pulse = 0.5 + 0.5 * Math.sin(t * 1.6 + s * 0.7);
+      ctx!.save();
+      ctx!.rotate(rot);
+      ctx!.strokeStyle =
+        s % 3 === 0
+          ? `rgba(226, 232, 240, ${(0.08 + pulse * 0.24).toFixed(3)})`
+          : s % 3 === 1
+            ? `rgba(125, 211, 252, ${(0.07 + pulse * 0.22).toFixed(3)})`
+            : `rgba(129, 140, 248, ${(0.06 + pulse * 0.2).toFixed(3)})`;
+      ctx!.lineWidth = 0.9 + pulse * 0.6;
+      ctx!.beginPath();
+      ctx!.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx!.stroke();
+      ctx!.restore();
+    }
+    ctx!.restore();
+  }
+
+  function drawPorcelain(t: number, cx: number, cy: number, r: number): void {
+    // Soft floor contact shadow
+    const sh = ctx!.createRadialGradient(cx, cy + r * 1.48, r * 0.1, cx, cy + r * 1.48, r * 1.25);
+    sh.addColorStop(0, 'rgba(15, 23, 42, 0.15)');
+    sh.addColorStop(0.6, 'rgba(15, 23, 42, 0.05)');
+    sh.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx!.fillStyle = sh;
+    ctx!.beginPath();
+    ctx!.ellipse(cx, cy + r * 1.48, r * 1.25, r * 0.28, 0, 0, Math.PI * 2);
+    ctx!.fill();
+
+    // Back graphite azimuth blade
+    ctx!.save();
+    ctx!.translate(cx, cy);
+    ctx!.rotate(-0.61 + tiltY * 0.08);
+    ctx!.strokeStyle = 'rgba(24, 27, 34, 0.35)';
+    ctx!.lineWidth = 4;
+    ctx!.beginPath();
+    ctx!.ellipse(0, 0, r * 1.68, r * 0.54, 0, Math.PI, Math.PI * 2);
+    ctx!.stroke();
+    ctx!.restore();
+
+    // Optical crystal orb with cool internal refraction
+    const orb = ctx!.createRadialGradient(
+      cx - r * 0.32 + tiltY * 10,
+      cy - r * 0.35 + tiltX * 10,
+      r * 0.06,
+      cx,
+      cy,
+      r,
+    );
+    orb.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+    orb.addColorStop(0.45, 'rgba(226, 236, 248, 0.72)');
+    orb.addColorStop(0.84, 'rgba(186, 204, 228, 0.55)');
+    orb.addColorStop(1, 'rgba(255, 255, 255, 0.92)');
+    ctx!.fillStyle = orb;
+    ctx!.beginPath();
+    ctx!.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
+    ctx!.fill();
+
+    // Internal sculpted matte-graphite core visible inside glass
+    ctx!.save();
+    ctx!.translate(cx, cy);
+    ctx!.rotate(t * 0.25);
+    ctx!.strokeStyle = 'rgba(24, 27, 34, 0.55)';
+    ctx!.lineWidth = 7;
+    ctx!.beginPath();
+    ctx!.ellipse(0, 0, r * 0.48, r * 0.28, 0.4, 0, Math.PI * 2);
+    ctx!.stroke();
+    ctx!.strokeStyle = 'rgba(24, 27, 34, 0.35)';
+    ctx!.lineWidth = 5;
+    ctx!.beginPath();
+    ctx!.ellipse(0, 0, r * 0.48, r * 0.28, -0.8, 0, Math.PI * 2);
+    ctx!.stroke();
+    ctx!.restore();
+
+    // Crisp crystal rim highlight
+    ctx!.strokeStyle = 'rgba(15, 23, 42, 0.14)';
+    ctx!.lineWidth = 1.2;
+    ctx!.beginPath();
+    ctx!.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
+    ctx!.stroke();
+
+    // Front matte-graphite precision azimuth blade
+    ctx!.save();
+    ctx!.translate(cx, cy);
+    ctx!.rotate(-0.61 + tiltY * 0.08);
+    ctx!.strokeStyle = '#181B22';
+    ctx!.lineWidth = 4.6;
+    ctx!.beginPath();
+    ctx!.ellipse(0, 0, r * 1.68, r * 0.54, 0, 0, Math.PI);
+    ctx!.stroke();
+
+    const ang = t * 0.45;
+    ctx!.fillStyle = '#FFFFFF';
+    ctx!.strokeStyle = '#181B22';
+    ctx!.lineWidth = 1.2;
+    ctx!.beginPath();
+    ctx!.arc(Math.cos(ang) * r * 1.68, Math.sin(ang) * r * 0.54, 4.8, 0, Math.PI * 2);
+    ctx!.fill();
+    ctx!.stroke();
+    ctx!.restore();
   }
 
   function drawFrame(nowMs: number): void {
     if (disposed || !ctx) return;
     const t = reducedMotion ? 0 : nowMs * 0.001;
-    const isLight = document.documentElement.dataset.theme === 'light';
-
     tiltX += (targetTiltX - tiltX) * 0.06;
     tiltY += (targetTiltY - tiltY) * 0.06;
 
@@ -119,190 +264,15 @@ export function mountOrbitalHero(canvas: HTMLCanvasElement): () => void {
     ctx.clearRect(0, 0, width, height);
 
     const cx = width * 0.5;
-    const cy = height * 0.5;
-    const scale = Math.min(width, height) * 0.275;
+    const cy = height * 0.48;
+    const r = Math.min(width, height) * 0.27;
+    const style = getStyle();
 
-    // Soft central radial glow
-    const glow = ctx.createRadialGradient(cx, cy, scale * 0.1, cx, cy, scale * 1.85);
-    if (isLight) {
-      glow.addColorStop(0, 'rgba(56, 189, 248, 0.20)');
-      glow.addColorStop(0.5, 'rgba(99, 102, 241, 0.09)');
-      glow.addColorStop(1, 'rgba(99, 102, 241, 0)');
-    } else {
-      glow.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
-      glow.addColorStop(0.45, 'rgba(99, 102, 241, 0.12)');
-      glow.addColorStop(1, 'rgba(7, 11, 20, 0)');
-    }
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, width, height);
+    if (style === 'obsidian') drawObsidian(t, cx, cy, r);
+    else if (style === 'silk') drawSilk(t, cx, cy, r);
+    else drawPorcelain(t, cx, cy, r);
 
-    const baseRotY = t * 0.24 + tiltY * 0.45;
-    const baseRotX = 0.26 + tiltX * 0.35;
-
-    // 1. Back half of orbits (z < 0)
-    const drawOrbitHalf = (front: boolean) => {
-      for (let oi = 0; oi < orbits.length; oi++) {
-        const orb = orbits[oi];
-        const segs = 96;
-        ctx.lineWidth = orb.width;
-        ctx.lineCap = 'round';
-        for (let i = 0; i < segs; i++) {
-          const a0 = (i / segs) * Math.PI * 2;
-          const a1 = ((i + 1) / segs) * Math.PI * 2;
-          const p0 = rotatePoint(
-            rotatePoint({ x: Math.cos(a0) * orb.radius, y: 0, z: Math.sin(a0) * orb.radius }, orb.tiltX, 0, orb.tiltZ),
-            tiltX * 0.3,
-            tiltY * 0.3,
-            0,
-          );
-          const p1 = rotatePoint(
-            rotatePoint({ x: Math.cos(a1) * orb.radius, y: 0, z: Math.sin(a1) * orb.radius }, orb.tiltX, 0, orb.tiltZ),
-            tiltX * 0.3,
-            tiltY * 0.3,
-            0,
-          );
-          const avgZ = (p0.z + p1.z) * 0.5;
-          if (front ? avgZ < 0 : avgZ >= 0) continue;
-
-          const s0 = project(p0, scale, cx, cy);
-          const s1 = project(p1, scale, cx, cy);
-          const mix = (Math.cos(a0 - 0.6) + 1) * 0.5;
-          const r = Math.round(56 + (99 - 56) * mix);
-          const g = Math.round(189 + (102 - 189) * mix);
-          const b = Math.round(248 + (241 - 248) * mix);
-          const depthAlpha = front ? orb.alpha : orb.alpha * 0.34;
-          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${depthAlpha.toFixed(3)})`;
-          ctx.beginPath();
-          ctx.moveTo(s0.x, s0.y);
-          ctx.lineTo(s1.x, s1.y);
-          ctx.stroke();
-        }
-      }
-    };
-
-    drawOrbitHalf(false);
-
-    // 2. Geodesic sphere wireframe (longitude + latitude)
-    const wireStroke = isLight ? 'rgba(51, 65, 85,' : 'rgba(148, 163, 184,';
-    ctx.lineWidth = 1;
-
-    // Latitudes
-    for (let i = 1; i < latRings; i++) {
-      const phi = (i / latRings) * Math.PI - Math.PI / 2;
-      const rad = Math.cos(phi);
-      const y = Math.sin(phi);
-      const segs = 40;
-      for (let j = 0; j < segs; j++) {
-        const a0 = (j / segs) * Math.PI * 2;
-        const a1 = ((j + 1) / segs) * Math.PI * 2;
-        const p0 = rotatePoint({ x: Math.cos(a0) * rad, y, z: Math.sin(a0) * rad }, baseRotX, baseRotY, -0.18);
-        const p1 = rotatePoint({ x: Math.cos(a1) * rad, y, z: Math.sin(a1) * rad }, baseRotX, baseRotY, -0.18);
-        const avgZ = (p0.z + p1.z) * 0.5;
-        const alpha = avgZ > 0 ? 0.14 + avgZ * 0.24 : 0.05;
-        const s0 = project(p0, scale, cx, cy);
-        const s1 = project(p1, scale, cx, cy);
-        ctx.strokeStyle = `${wireStroke} ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.moveTo(s0.x, s0.y);
-        ctx.lineTo(s1.x, s1.y);
-        ctx.stroke();
-      }
-    }
-
-    // Longitudes
-    for (let i = 0; i < lonRings; i++) {
-      const th = (i / lonRings) * Math.PI * 2;
-      const segs = 32;
-      for (let j = 0; j < segs; j++) {
-        const phi0 = (j / segs) * Math.PI - Math.PI / 2;
-        const phi1 = ((j + 1) / segs) * Math.PI - Math.PI / 2;
-        const p0 = rotatePoint(
-          { x: Math.cos(th) * Math.cos(phi0), y: Math.sin(phi0), z: Math.sin(th) * Math.cos(phi0) },
-          baseRotX,
-          baseRotY,
-          -0.18,
-        );
-        const p1 = rotatePoint(
-          { x: Math.cos(th) * Math.cos(phi1), y: Math.sin(phi1), z: Math.sin(th) * Math.cos(phi1) },
-          baseRotX,
-          baseRotY,
-          -0.18,
-        );
-        const avgZ = (p0.z + p1.z) * 0.5;
-        const alpha = avgZ > 0 ? 0.12 + avgZ * 0.22 : 0.045;
-        const s0 = project(p0, scale, cx, cy);
-        const s1 = project(p1, scale, cx, cy);
-        ctx.strokeStyle = `${wireStroke} ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.moveTo(s0.x, s0.y);
-        ctx.lineTo(s1.x, s1.y);
-        ctx.stroke();
-      }
-    }
-
-    // Core brand sphere rim (S-3 circular frame echo)
-    const rimGrad = ctx.createLinearGradient(cx - scale, cy - scale, cx + scale, cy + scale);
-    rimGrad.addColorStop(0, '#38BDF8');
-    rimGrad.addColorStop(0.52, '#5496F7');
-    rimGrad.addColorStop(1, '#6366F1');
-    ctx.strokeStyle = rimGrad;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(cx, cy, scale * 1.02, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Glowing ECS vertex dots on front hemisphere
-    for (let i = 0; i < spherePts.length; i += 4) {
-      const p = rotatePoint(spherePts[i], baseRotX, baseRotY, -0.18);
-      if (p.z <= 0.1) continue;
-      const s = project(p, scale, cx, cy);
-      const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + i * 0.9);
-      ctx.fillStyle =
-        i % 8 === 0
-          ? `rgba(56, 189, 248, ${(0.35 + pulse * 0.55).toFixed(2)})`
-          : `rgba(99, 102, 241, ${(0.3 + pulse * 0.45).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, 1.7 + pulse * 1.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 3. Front half of orbits (weaving cleanly over the sphere)
-    drawOrbitHalf(true);
-
-    // 4. Streaming data packets along orbital tracks
-    for (const pkt of packets) {
-      const orb = orbits[pkt.orbitIdx];
-      const ang = pkt.angle + t * pkt.speed;
-      const p = rotatePoint(
-        rotatePoint({ x: Math.cos(ang) * orb.radius, y: 0, z: Math.sin(ang) * orb.radius }, orb.tiltX, 0, orb.tiltZ),
-        tiltX * 0.3,
-        tiltY * 0.3,
-        0,
-      );
-      const s = project(p, scale, cx, cy);
-      const frontFactor = p.z >= 0 ? 1 : 0.4;
-      const color =
-        pkt.hue === 'cyan'
-          ? `rgba(56, 189, 248, ${frontFactor})`
-          : pkt.hue === 'indigo'
-            ? `rgba(129, 140, 248, ${frontFactor})`
-            : isLight
-              ? `rgba(15, 23, 42, ${frontFactor * 0.85})`
-              : `rgba(248, 250, 252, ${frontFactor})`;
-
-      ctx.save();
-      ctx.shadowColor = pkt.hue === 'indigo' ? '#6366F1' : '#38BDF8';
-      ctx.shadowBlur = p.z >= 0 ? 14 : 4;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, pkt.size * (0.75 + s.depth * 0.25), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    if (!reducedMotion) {
-      rafId = requestAnimationFrame(drawFrame);
-    }
+    if (!reducedMotion) rafId = requestAnimationFrame(drawFrame);
   }
 
   const onPointerMove = (e: PointerEvent) => {
@@ -311,7 +281,6 @@ export function mountOrbitalHero(canvas: HTMLCanvasElement): () => void {
     targetTiltY = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
     targetTiltX = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
   };
-
   const onPointerLeave = () => {
     targetTiltX = 0;
     targetTiltY = 0;
@@ -321,12 +290,6 @@ export function mountOrbitalHero(canvas: HTMLCanvasElement): () => void {
   window.addEventListener('resize', resize, { passive: true });
   canvas.addEventListener('pointermove', onPointerMove, { passive: true });
   canvas.addEventListener('pointerleave', onPointerLeave, { passive: true });
-
-  const observer = new MutationObserver(() => {
-    if (reducedMotion) drawFrame(0);
-  });
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-
   rafId = requestAnimationFrame(drawFrame);
 
   return () => {
@@ -335,6 +298,5 @@ export function mountOrbitalHero(canvas: HTMLCanvasElement): () => void {
     window.removeEventListener('resize', resize);
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerleave', onPointerLeave);
-    observer.disconnect();
   };
 }
