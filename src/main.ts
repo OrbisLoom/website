@@ -51,7 +51,7 @@ function syncDocAttrs(): void {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   document.documentElement.dataset.theme = theme;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = theme === 'light' ? '#F8FAFC' : '#070B14';
+  if (meta) meta.content = theme === 'light' ? '#F8FAFC' : '#060913';
 }
 
 function toggleLang(): void {
@@ -76,6 +76,31 @@ function switchRenderer(next: RendererMode): void {
   void mountActiveRenderer();
 }
 
+function renderBootPlaceholder(): void {
+  app.innerHTML = `
+    <div class="boot-stage" aria-label="Loading OrbisLoom Vertecs">
+      <div class="boot-ring"></div>
+      <span class="boot-label">ORBISLOOM</span>
+    </div>
+  `;
+}
+
+function importVertecsWithTimeout(timeoutMs = 7000): Promise<typeof import('./vertecsSite')> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error('Vertecs chunk load timeout')), timeoutMs);
+    import('./vertecsSite').then(
+      (mod) => {
+        clearTimeout(timer);
+        resolve(mod);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 async function mountActiveRenderer(): Promise<void> {
   const seq = ++mountSeq;
   syncDocAttrs();
@@ -84,8 +109,9 @@ async function mountActiveRenderer(): Promise<void> {
   activeHandle = null;
 
   if (rendererMode === 'vertecs' && webglAvailable) {
+    renderBootPlaceholder();
     try {
-      const mod = await import('./vertecsSite');
+      const mod = await importVertecsWithTimeout(7000);
       if (seq !== mountSeq) return;
       activeHandle = mod.mountVertecsWholeSite(
         app,

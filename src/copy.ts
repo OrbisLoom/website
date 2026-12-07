@@ -3,21 +3,21 @@ export type ThemeMode = 'dark' | 'light';
 export type RendererMode = 'vertecs' | 'dom';
 
 export interface MinimalCopy {
-  readonly eyebrow: string;
   readonly title: string;
-  readonly subtitle: string;
   readonly installCmd: string;
-  readonly copy: string;
   readonly copied: string;
   readonly ctaBench: string;
   readonly ctaBenchShort: string;
   readonly ctaGithub: string;
-  readonly ctaNpm: string;
   readonly linkOrig: string;
+  readonly linkOrigShort: string;
   readonly linkVert: string;
+  readonly linkVertShort: string;
   readonly linkDocs: string;
   readonly swapLoom: string;
   readonly swapWire: string;
+  readonly swapShortLoom: string;
+  readonly swapShortWire: string;
   readonly rendererVertecs: string;
   readonly rendererVertecsShort: string;
   readonly rendererDom: string;
@@ -27,48 +27,48 @@ export interface MinimalCopy {
 
 export const MINIMAL_COPY: Record<Lang, MinimalCopy> = {
   en: {
-    eyebrow: 'ORBISLOOM  ·  VERTECS v0.2.0  ·  MIT',
     title: 'Weave Deterministic Worlds.',
-    subtitle: 'Headless-first TypeScript 3D ECS Engine · WebGL2 / WebGPU',
     installCmd: 'npm i @orbisloom/vertecs',
-    copy: 'Copy',
-    copied: 'Copied',
-    ctaBench: 'Benchmarks & Live Demos  ↗',
-    ctaBenchShort: 'Benchmarks & Demos ↗',
+    copied: 'Copied ✓',
+    ctaBench: 'Benchmarks & Demos  ↗',
+    ctaBenchShort: 'Benchmarks & Demos  ↗',
     ctaGithub: 'GitHub  ↗',
-    ctaNpm: 'npm  ↗',
     linkOrig: 'Original Demo',
+    linkOrigShort: 'Original',
     linkVert: 'Vertecs Demo',
+    linkVertShort: 'Vertecs',
     linkDocs: 'Docs',
-    swapLoom: 'Swap: Wireframe',
-    swapWire: 'Swap: Loom',
+    swapLoom: 'Wireframe',
+    swapWire: 'Solid Loom',
+    swapShortLoom: 'Wire',
+    swapShortWire: 'Solid',
     rendererVertecs: 'Vertecs WebGL2',
     rendererVertecsShort: 'WebGL2',
     rendererDom: 'DOM Fallback',
     rendererDomShort: 'DOM',
-    domFootNote: 'DOM Fallback · Zero WebGL',
+    domFootNote: 'DOM · Zero WebGL',
   },
   zh: {
-    eyebrow: 'ORBISLOOM  ·  VERTECS v0.2.0  ·  MIT 开源',
     title: '编织确定性的三维世界。',
-    subtitle: '无头优先的 TypeScript 3D ECS 引擎 · WebGL2 / WebGPU',
     installCmd: 'npm i @orbisloom/vertecs',
-    copy: '复制',
-    copied: '已复制',
-    ctaBench: '性能基准与实机试玩  ↗',
-    ctaBenchShort: '基准报告与试玩 ↗',
+    copied: '已复制 ✓',
+    ctaBench: '基准报告与试玩  ↗',
+    ctaBenchShort: '基准报告与试玩  ↗',
     ctaGithub: 'GitHub  ↗',
-    ctaNpm: 'npm  ↗',
     linkOrig: '原版试玩',
+    linkOrigShort: '原版',
     linkVert: 'Vertecs 版',
-    linkDocs: '架构文档',
-    swapLoom: '热切: 线框',
-    swapWire: '热切: 织纬',
+    linkVertShort: 'Vertecs',
+    linkDocs: '文档',
+    swapLoom: '线框模式',
+    swapWire: '织纬实体',
+    swapShortLoom: '线框',
+    swapShortWire: '实体',
     rendererVertecs: 'Vertecs WebGL2',
     rendererVertecsShort: 'WebGL2',
     rendererDom: 'DOM 降级',
     rendererDomShort: 'DOM',
-    domFootNote: 'DOM 降级模式 · 零 WebGL',
+    domFootNote: 'DOM 降级 · 零 WebGL',
   },
 };
 

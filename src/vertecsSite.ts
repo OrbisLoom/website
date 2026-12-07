@@ -9,6 +9,7 @@ import {
   createUIHost,
   mountUI,
   InstancedEffectPool,
+  Texture2D,
   type MountedUI,
   type SceneContext,
   type SceneFrameState,
@@ -31,41 +32,65 @@ export interface VertecsSiteHandle {
 
 type SurfaceKind = 'loom' | 'wireframe';
 
+const SANS_STACK =
+  '-apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+
 const OrbitNode = defineComponent('OrbitNode', () => ({
   orbitIndex: 0,
   angle: 0,
-  speed: 0.5,
-  radius: 2.38,
+  speed: 0.42,
+  radius: 2.15,
   tiltX: 0.42,
   tiltZ: -0.61,
-  scale: 0.055,
+  scale: 0.028,
 }));
 
-// ── Procedural High-DPI NineSlice UI Pill Skins (S-3 Brand Palette) ──
-function makeRoundedSkinDataUrl(opts: {
+function canvasToTexture2D(canvas: HTMLCanvasElement, logicalW: number, logicalH: number): Texture2D {
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.minFilter = T.LinearFilter;
+  tex.magFilter = T.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return new Texture2D(tex, logicalW, logicalH);
+}
+
+/**
+ * Mathematically exact CSS `border-radius: 999px` capsule texture at 2× Retina DPI.
+ * Because `nineSlice == logicalH / 2` and `radius == (logicalH - 2) / 2`, horizontal
+ * stretching ONLY stretches the flat middle band — zero chamfering, zero edge clipping!
+ */
+function makeCapsuleTexture(opts: {
+  logicalW: number;
+  logicalH: number;
   fillStart: string;
+  fillMid?: string;
   fillEnd?: string;
   stroke?: string;
   strokeWidth?: number;
-  radius?: number;
-  size?: number;
-}): string {
-  const size = opts.size ?? 64;
-  const r = opts.radius ?? 20;
-  const sw = opts.strokeWidth ?? 2;
+  topSheen?: string;
+}): Texture2D {
+  const dpr = 2;
+  const w = opts.logicalW;
+  const h = opts.logicalH;
   const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  c.width = w * dpr;
+  c.height = h * dpr;
   const ctx = c.getContext('2d')!;
-  const pad = sw * 0.5 + 1;
-  const w = size - pad * 2;
-  const h = size - pad * 2;
+  ctx.scale(dpr, dpr);
+
+  const sw = opts.strokeWidth ?? 1;
+  const pad = Math.max(0.75, sw * 0.5 + 0.5);
+  const rw = w - pad * 2;
+  const rh = h - pad * 2;
+  const r = rh * 0.5;
 
   ctx.beginPath();
-  ctx.roundRect(pad, pad, w, h, Math.min(r, w * 0.5, h * 0.5));
+  ctx.roundRect(pad, pad, rw, rh, r);
   if (opts.fillEnd) {
-    const g = ctx.createLinearGradient(0, 0, size, size);
+    const g = ctx.createLinearGradient(0, 0, w, h);
     g.addColorStop(0, opts.fillStart);
+    if (opts.fillMid) g.addColorStop(0.52, opts.fillMid);
     g.addColorStop(1, opts.fillEnd);
     ctx.fillStyle = g;
   } else {
@@ -73,15 +98,119 @@ function makeRoundedSkinDataUrl(opts: {
   }
   ctx.fill();
 
+  if (opts.topSheen) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(pad + 0.5, pad + 0.5, rw - 1, rh - 1, Math.max(1, r - 0.5));
+    ctx.clip();
+    const sg = ctx.createLinearGradient(0, pad, 0, pad + rh * 0.45);
+    sg.addColorStop(0, opts.topSheen);
+    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(pad, pad, rw, rh * 0.45);
+    ctx.restore();
+  }
+
   if (opts.stroke && sw > 0) {
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, rw, rh, r);
     ctx.strokeStyle = opts.stroke;
     ctx.lineWidth = sw;
     ctx.stroke();
   }
-  return c.toDataURL('image/png');
+
+  return canvasToTexture2D(c, w, h);
 }
 
-function buildBrandShader(isLight: boolean, opacity = 0.94): T.ShaderMaterial {
+/**
+ * 2× Retina sans-serif headline matching DOM `.dom-title` 1:1 (zero serif fallback, zero overlap).
+ */
+function makeHeadlineTexture(
+  text: string,
+  fontSize: number,
+  color: string,
+  maxLogicalW: number,
+): { tex: Texture2D; width: number; height: number } {
+  const dpr = Math.min(window.devicePixelRatio || 2, 3);
+  const mc = document.createElement('canvas');
+  const mctx = mc.getContext('2d')!;
+  let actualSize = fontSize;
+  mctx.font = `700 ${actualSize}px ${SANS_STACK}`;
+  const rawW = mctx.measureText(text).width;
+  if (rawW > maxLogicalW) {
+    actualSize = Math.max(22, Math.floor(fontSize * (maxLogicalW / rawW)));
+    mctx.font = `700 ${actualSize}px ${SANS_STACK}`;
+  }
+
+  const metrics = mctx.measureText(text);
+  const padX = 10;
+  const padY = 6;
+  const logicalW = Math.ceil(Math.min(maxLogicalW, metrics.width) + padX * 2);
+  const logicalH = Math.ceil(actualSize * 1.24 + padY * 2);
+
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(logicalW * dpr);
+  c.height = Math.ceil(logicalH * dpr);
+  const ctx = c.getContext('2d')!;
+  ctx.scale(dpr, dpr);
+  ctx.font = `700 ${actualSize}px ${SANS_STACK}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, logicalW * 0.5, logicalH * 0.52);
+
+  return {
+    tex: canvasToTexture2D(c, logicalW, logicalH),
+    width: logicalW,
+    height: logicalH,
+  };
+}
+
+// ── Studio Atmospheric Backdrop + Volumetric Halo + Anodized Satin-Glass S-3 Shaders ──
+function buildBackdropShader(isLight: boolean): T.ShaderMaterial {
+  return new T.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      uBg: { value: new T.Color(isLight ? '#F8FAFC' : '#060913') },
+      uGlowA: { value: new T.Color(isLight ? '#0284C7' : '#38BDF8') },
+      uGlowB: { value: new T.Color(isLight ? '#4F46E5' : '#6366F1') },
+      uStrength: { value: isLight ? 0.12 : 0.2 },
+      uPulse: { value: 0 },
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.999, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uBg;
+      uniform vec3 uGlowA;
+      uniform vec3 uGlowB;
+      uniform float uStrength;
+      uniform float uPulse;
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        float driftX = sin(uTime * 0.35) * 0.03;
+        float driftY = cos(uTime * 0.28) * 0.02;
+        vec2 pA = (vUv - vec2(0.5 + driftX, 0.62 + driftY)) * vec2(1.15, 1.35);
+        vec2 pB = (vUv - vec2(0.56 - driftX, 0.54 - driftY)) * vec2(1.2, 1.4);
+        float dA = exp(-dot(pA, pA) * 5.2);
+        float dB = exp(-dot(pB, pB) * 4.6);
+        vec3 col = uBg;
+        col = mix(col, uGlowA, dA * (uStrength + uPulse * 0.09));
+        col = mix(col, uGlowB, dB * (uStrength * 0.68 + uPulse * 0.06));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
+function buildSatinBrandShader(isLight: boolean, opacity = 0.96): T.ShaderMaterial {
   return new T.ShaderMaterial({
     transparent: true,
     depthWrite: true,
@@ -91,7 +220,9 @@ function buildBrandShader(isLight: boolean, opacity = 0.94): T.ShaderMaterial {
       uC1: { value: new T.Color(isLight ? '#2563EB' : '#5496F7') },
       uC2: { value: new T.Color(isLight ? '#4F46E5' : '#6366F1') },
       uPulse: { value: 0 },
+      uTime: { value: 0 },
       uOpacity: { value: opacity },
+      uLightMode: { value: isLight ? 1.0 : 0.0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vLocalPos;
@@ -107,24 +238,71 @@ function buildBrandShader(isLight: boolean, opacity = 0.94): T.ShaderMaterial {
       uniform vec3 uC1;
       uniform vec3 uC2;
       uniform float uPulse;
+      uniform float uTime;
       uniform float uOpacity;
+      uniform float uLightMode;
       varying vec3 vLocalPos;
       varying vec3 vNormalView;
       void main() {
-        float t = clamp((vLocalPos.x * 0.28 - vLocalPos.y * 0.22) + 0.5, 0.0, 1.0);
-        vec3 col = t < 0.5 ? mix(uC0, uC1, t * 2.0) : mix(uC1, uC2, (t - 0.5) * 2.0);
-        float fresnel = pow(1.0 - abs(vNormalView.z), 1.9);
-        col += vec3(0.16, 0.30, 0.45) * fresnel + vec3(0.24, 0.40, 0.62) * uPulse;
+        float t = clamp((vLocalPos.x * 0.27 - vLocalPos.y * 0.23) + 0.5, 0.0, 1.0);
+        vec3 base = t < 0.5 ? mix(uC0, uC1, t * 2.0) : mix(uC1, uC2, (t - 0.5) * 2.0);
+        vec3 n = normalize(vNormalView);
+        vec3 keyDir = normalize(vec3(0.45 + sin(uTime * 0.4) * 0.12, 0.72, 0.85));
+        vec3 rimDir = normalize(vec3(-0.6, -0.35, 0.75));
+        float diff = 0.54 + 0.46 * max(dot(n, keyDir), 0.0);
+        vec3 halfV = normalize(keyDir + vec3(0.0, 0.0, 1.0));
+        float spec = pow(max(dot(n, halfV), 0.0), 32.0) * (uLightMode > 0.5 ? 0.36 : 0.52);
+        float fresnel = pow(1.0 - abs(n.z), 2.3);
+        float backRim = max(dot(n, rimDir), 0.0) * 0.16;
+        // Subtle animated energy shimmer sweeping across the sculpture
+        float sweep = exp(-pow(sin(vLocalPos.x * 1.4 - uTime * 1.2 + vLocalPos.y * 0.9), 2.0) * 18.0) * 0.14;
+        vec3 col = base * (diff + backRim) + vec3(0.80, 0.92, 1.0) * (spec + sweep);
+        col += mix(vec3(0.24, 0.48, 0.74), vec3(0.10, 0.22, 0.48), uLightMode) * fresnel;
+        col += vec3(0.22, 0.42, 0.68) * uPulse;
         gl_FragColor = vec4(col, uOpacity);
       }
     `,
   });
 }
 
-function syncShaderTheme(mat: T.ShaderMaterial, isLight: boolean): void {
+function buildCoreHaloShader(isLight: boolean): T.ShaderMaterial {
+  return new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: isLight ? T.NormalBlending : T.AdditiveBlending,
+    uniforms: {
+      uC0: { value: new T.Color(isLight ? '#0284C7' : '#38BDF8') },
+      uC1: { value: new T.Color(isLight ? '#4F46E5' : '#6366F1') },
+      uPulse: { value: 0 },
+      uAlpha: { value: isLight ? 0.16 : 0.34 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormalView;
+      void main() {
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uC0;
+      uniform vec3 uC1;
+      uniform float uPulse;
+      uniform float uAlpha;
+      varying vec3 vNormalView;
+      void main() {
+        float rim = pow(1.0 - abs(vNormalView.z), 2.8);
+        vec3 col = mix(uC0, uC1, 0.45);
+        gl_FragColor = vec4(col, rim * (uAlpha + uPulse * 0.25));
+      }
+    `,
+  });
+}
+
+function syncSatinShaderTheme(mat: T.ShaderMaterial, isLight: boolean): void {
   mat.uniforms.uC0.value.set(isLight ? '#0284C7' : '#38BDF8');
   mat.uniforms.uC1.value.set(isLight ? '#2563EB' : '#5496F7');
   mat.uniforms.uC2.value.set(isLight ? '#4F46E5' : '#6366F1');
+  mat.uniforms.uLightMode.value = isLight ? 1.0 : 0.0;
 }
 
 interface EntitySnap {
@@ -142,6 +320,14 @@ class OrbisLoomSurfacePlugin implements ScenePlugin {
 
   private root: T.Group | null = null;
   private spherePivot: T.Group | null = null;
+  private shockwaveRing: T.Mesh | null = null;
+  private shockwaveMat: T.MeshBasicMaterial | null = null;
+  private haloMat: T.ShaderMaterial | null = null;
+  private bgMat: T.ShaderMaterial | null = null;
+  private bgScene: T.Scene | null = null;
+  private bgCam: T.OrthographicCamera | null = null;
+  private dustPoints: T.Points | null = null;
+  private dustMat: T.PointsMaterial | null = null;
   private pool: InstancedEffectPool | null = null;
   private brandMats: T.ShaderMaterial[] = [];
   private tickMat: T.MeshBasicMaterial | null = null;
@@ -156,6 +342,7 @@ class OrbisLoomSurfacePlugin implements ScenePlugin {
   constructor(
     isLight: boolean,
     private readonly getPulse: () => number,
+    private readonly getWave: () => number,
     private readonly getEntities: () => readonly EntitySnap[],
   ) {
     this.isLight = isLight;
@@ -163,33 +350,92 @@ class OrbisLoomSurfacePlugin implements ScenePlugin {
 
   setLight(isLight: boolean): void {
     this.isLight = isLight;
-    for (const m of this.brandMats) syncShaderTheme(m, isLight);
+    for (const m of this.brandMats) syncSatinShaderTheme(m, isLight);
     if (this.tickMat) this.tickMat.color.set(isLight ? '#0F172A' : '#F8FAFC');
-    if (this.wireMat) this.wireMat.color.set(isLight ? '#2563EB' : '#38BDF8');
+    if (this.wireMat) {
+      this.wireMat.color.set(isLight ? '#2563EB' : '#38BDF8');
+      this.wireMat.opacity = isLight ? 0.12 : 0.1;
+    }
+    if (this.haloMat) {
+      this.haloMat.uniforms.uC0.value.set(isLight ? '#0284C7' : '#38BDF8');
+      this.haloMat.uniforms.uC1.value.set(isLight ? '#4F46E5' : '#6366F1');
+      this.haloMat.uniforms.uAlpha.value = isLight ? 0.16 : 0.34;
+      this.haloMat.blending = isLight ? T.NormalBlending : T.AdditiveBlending;
+    }
+    if (this.shockwaveMat) {
+      this.shockwaveMat.color.set(isLight ? '#2563EB' : '#38BDF8');
+    }
+    if (this.dustMat) {
+      this.dustMat.color.set(isLight ? '#64748B' : '#94A3B8');
+      this.dustMat.opacity = isLight ? 0.24 : 0.34;
+    }
+    if (this.bgMat) {
+      this.bgMat.uniforms.uBg.value.set(isLight ? '#F8FAFC' : '#060913');
+      this.bgMat.uniforms.uGlowA.value.set(isLight ? '#0284C7' : '#38BDF8');
+      this.bgMat.uniforms.uGlowB.value.set(isLight ? '#4F46E5' : '#6366F1');
+      this.bgMat.uniforms.uStrength.value = isLight ? 0.12 : 0.2;
+    }
   }
 
   mount(ctx: SceneContext): void {
+    this.bgScene = new T.Scene();
+    this.bgCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const bgGeo = new T.PlaneGeometry(2, 2);
+    this.geos.push(bgGeo);
+    this.bgMat = buildBackdropShader(this.isLight);
+    this.bgScene.add(new T.Mesh(bgGeo, this.bgMat));
+
     const root = new T.Group();
     this.root = root;
 
+    // Subtle deep-field ambient micro-dust for cinematic parallax depth
+    const dustCount = 120;
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      const a = i * 2.39996;
+      const rad = 3.2 + (i % 19) * 0.28;
+      dustPos[i * 3] = Math.cos(a) * rad * 1.45;
+      dustPos[i * 3 + 1] = ((i * 37) % 100) / 100 * 5.2 - 1.6;
+      dustPos[i * 3 + 2] = -2.0 - ((i * 53) % 100) / 100 * 6.0;
+    }
+    const dustGeo = new T.BufferGeometry();
+    dustGeo.setAttribute('position', new T.BufferAttribute(dustPos, 3));
+    this.geos.push(dustGeo);
+    this.dustMat = new T.PointsMaterial({
+      color: this.isLight ? '#64748B' : '#94A3B8',
+      size: 0.036,
+      transparent: true,
+      opacity: this.isLight ? 0.24 : 0.34,
+      depthWrite: false,
+    });
+    this.dustPoints = new T.Points(dustGeo, this.dustMat);
+    root.add(this.dustPoints);
+
+    // Volumetric inner Fresnel halo sphere
+    const haloGeo = new T.SphereGeometry(1.36, 40, 40);
+    this.geos.push(haloGeo);
+    this.haloMat = buildCoreHaloShader(this.isLight);
+    root.add(new T.Mesh(haloGeo, this.haloMat));
+
+    // S-3 Planck-sliced planetary sphere
     const pivot = new T.Group();
     pivot.rotation.z = (-35 * Math.PI) / 180;
     this.spherePivot = pivot;
     root.add(pivot);
 
-    const sliceMat = buildBrandShader(this.isLight, 0.92);
+    const sliceMat = buildSatinBrandShader(this.isLight, 0.96);
     this.brandMats.push(sliceMat);
 
     const slices = [
-      { y: 0.96, r: 0.62, tube: 0.044 },
-      { y: 0.62, r: 0.98, tube: 0.058 },
-      { y: 0.22, r: 1.18, tube: 0.068 },
-      { y: -0.22, r: 1.18, tube: 0.068 },
-      { y: -0.62, r: 0.98, tube: 0.058 },
-      { y: -0.96, r: 0.62, tube: 0.044 },
+      { y: 0.96, r: 0.58, tube: 0.032 },
+      { y: 0.6, r: 0.94, tube: 0.04 },
+      { y: 0.21, r: 1.15, tube: 0.046 },
+      { y: -0.21, r: 1.15, tube: 0.046 },
+      { y: -0.6, r: 0.94, tube: 0.04 },
+      { y: -0.96, r: 0.58, tube: 0.032 },
     ];
     for (const s of slices) {
-      const geo = new T.TorusGeometry(s.r, s.tube, 14, 72);
+      const geo = new T.TorusGeometry(s.r, s.tube, 20, 108);
       geo.rotateX(Math.PI / 2);
       this.geos.push(geo);
       const m = new T.Mesh(geo, sliceMat);
@@ -197,51 +443,68 @@ class OrbisLoomSurfacePlugin implements ScenePlugin {
       pivot.add(m);
     }
 
-    // S-3 Quantum Tick accent arc
-    const tickGeo = new T.TorusGeometry(1.11, 0.082, 16, 28, Math.PI * 0.42);
+    // Crisp S-3 Quantum Tick accent arc
+    const tickGeo = new T.TorusGeometry(1.09, 0.058, 20, 40, Math.PI * 0.36);
     tickGeo.rotateX(Math.PI / 2);
     this.geos.push(tickGeo);
     this.tickMat = new T.MeshBasicMaterial({ color: this.isLight ? '#0F172A' : '#F8FAFC' });
     const tick = new T.Mesh(tickGeo, this.tickMat);
-    tick.position.y = 0.42;
-    tick.rotation.y = 0.4;
+    tick.position.y = 0.41;
+    tick.rotation.y = 0.42;
     pivot.add(tick);
 
-    const ico = new T.IcosahedronGeometry(1.06, 2);
+    // Delicate inner geodesic core
+    const ico = new T.IcosahedronGeometry(1.03, 2);
     const wire = new T.WireframeGeometry(ico);
     ico.dispose();
     this.geos.push(wire);
     this.wireMat = new T.LineBasicMaterial({
       color: this.isLight ? '#2563EB' : '#38BDF8',
       transparent: true,
-      opacity: this.isLight ? 0.16 : 0.14,
+      opacity: this.isLight ? 0.12 : 0.1,
     });
     pivot.add(new T.LineSegments(wire, this.wireMat));
 
-    const mainOrbitGeo = new T.TorusGeometry(2.26, 0.042, 16, 128);
+    // Precision -35° primary orbital ring
+    const mainOrbitGeo = new T.TorusGeometry(2.14, 0.028, 20, 180);
     this.geos.push(mainOrbitGeo);
-    const orbitMat = buildBrandShader(this.isLight, 0.96);
+    const orbitMat = buildSatinBrandShader(this.isLight, 0.96);
     this.brandMats.push(orbitMat);
     const mainOrbit = new T.Mesh(mainOrbitGeo, orbitMat);
     mainOrbit.rotation.set(Math.PI * 0.37, 0, (-35 * Math.PI) / 180);
     root.add(mainOrbit);
 
-    const secGeo = new T.TorusGeometry(2.72, 0.014, 10, 128);
+    // Hair-thin secondary harmonic ring
+    const secGeo = new T.TorusGeometry(2.5, 0.01, 12, 180);
     this.geos.push(secGeo);
-    const secMat = buildBrandShader(this.isLight, 0.36);
+    const secMat = buildSatinBrandShader(this.isLight, 0.38);
     this.brandMats.push(secMat);
     const secOrbit = new T.Mesh(secGeo, secMat);
     secOrbit.rotation.set(-Math.PI * 0.31, 0.25, 0.44);
     root.add(secOrbit);
 
-    const nodeGeo = new T.OctahedronGeometry(1, 1);
+    // Click-triggered expanding quantum shockwave ring
+    const waveGeo = new T.TorusGeometry(1.2, 0.014, 12, 120);
+    this.geos.push(waveGeo);
+    this.shockwaveMat = new T.MeshBasicMaterial({
+      color: this.isLight ? '#2563EB' : '#38BDF8',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    this.shockwaveRing = new T.Mesh(waveGeo, this.shockwaveMat);
+    this.shockwaveRing.rotation.set(Math.PI * 0.37, 0, (-35 * Math.PI) / 180);
+    root.add(this.shockwaveRing);
+
+    // 48 precision ECS nodes orbiting tightly along the rings
+    const nodeGeo = new T.SphereGeometry(1, 12, 12);
     this.geos.push(nodeGeo);
     this.nodeMat = new T.MeshBasicMaterial({ color: 0xffffff });
     this.pool = new InstancedEffectPool(root, {
       name: 'orbisloom-nodes',
       geometry: nodeGeo,
       material: this.nodeMat,
-      capacity: 128,
+      capacity: 64,
     });
 
     ctx.scene.add(root);
@@ -250,7 +513,15 @@ class OrbisLoomSurfacePlugin implements ScenePlugin {
       {
         id: 'orbisloom.pass.loom',
         render: () => {
+          const prevAutoClear = ctx.renderer.autoClear;
+          ctx.renderer.autoClear = false;
+          ctx.renderer.clear(true, true, true);
+          if (this.bgScene && this.bgCam) {
+            ctx.renderer.render(this.bgScene, this.bgCam);
+          }
+          ctx.renderer.clearDepth();
           ctx.renderer.render(ctx.scene, ctx.camera);
+          ctx.renderer.autoClear = prevAutoClear;
         },
       },
       { owner: this.name },
@@ -259,16 +530,43 @@ class OrbisLoomSurfacePlugin implements ScenePlugin {
 
   beforeRender(_ctx: SceneContext, frame: SceneFrameState): void {
     const pulse = this.getPulse();
-    for (const m of this.brandMats) m.uniforms.uPulse.value = pulse;
-    if (this.spherePivot) this.spherePivot.rotation.y = frame.timeSec * 0.2;
+    const wave = this.getWave();
+    for (const m of this.brandMats) {
+      m.uniforms.uPulse.value = pulse;
+      m.uniforms.uTime.value = frame.timeSec;
+    }
+    if (this.bgMat) {
+      this.bgMat.uniforms.uPulse.value = pulse;
+      this.bgMat.uniforms.uTime.value = frame.timeSec;
+    }
+    if (this.haloMat) {
+      this.haloMat.uniforms.uPulse.value = pulse;
+    }
+    if (this.shockwaveRing && this.shockwaveMat) {
+      if (wave > 0.001) {
+        const p = 1 - wave;
+        const sc = 1 + p * 2.2;
+        this.shockwaveRing.scale.set(sc, sc, sc);
+        this.shockwaveMat.opacity = wave * 0.75;
+        this.shockwaveRing.visible = true;
+      } else {
+        this.shockwaveRing.visible = false;
+      }
+    }
+    if (this.dustPoints) {
+      this.dustPoints.rotation.y = frame.timeSec * 0.02;
+    }
+    if (this.spherePivot) {
+      this.spherePivot.rotation.y = frame.timeSec * 0.2;
+    }
     if (this.pool) {
       const list = this.getEntities();
-      const count = Math.min(128, list.length);
+      const count = Math.min(64, list.length);
       for (let i = 0; i < count; i++) {
         const n = list[i];
-        const s = n.scale * (1 + pulse * 0.6);
+        const s = n.scale * (1 + pulse * 0.55);
         this.dummy.position.set(n.x, n.y, n.z);
-        this.dummy.rotation.set(frame.timeSec + i, frame.timeSec * 0.7, 0);
+        this.dummy.rotation.set(0, 0, 0);
         this.dummy.scale.set(s, s, s);
         this.dummy.updateMatrix();
         this.mat4.copy(this.dummy.matrix);
@@ -284,7 +582,7 @@ class OrbisLoomSurfacePlugin implements ScenePlugin {
                 : '#818CF8'
               : this.isLight
                 ? '#0F172A'
-                : '#F8FAFC',
+                : '#E2E8F0',
         );
         this.pool.setColorAt(i, this.color);
       }
@@ -299,6 +597,13 @@ class OrbisLoomSurfacePlugin implements ScenePlugin {
       ctx.scene.remove(this.root);
       this.root = null;
     }
+    this.bgMat?.dispose();
+    this.haloMat?.dispose();
+    this.shockwaveMat?.dispose();
+    this.dustMat?.dispose();
+    this.bgMat = null;
+    this.bgScene = null;
+    this.bgCam = null;
     for (const g of this.geos) g.dispose();
     this.geos.length = 0;
     for (const m of this.brandMats) m.dispose();
@@ -316,6 +621,9 @@ class WireframeSurfacePlugin implements ScenePlugin {
 
   private root: T.Group | null = null;
   private cage: T.Group | null = null;
+  private bgMat: T.ShaderMaterial | null = null;
+  private bgScene: T.Scene | null = null;
+  private bgCam: T.OrthographicCamera | null = null;
   private pool: InstancedEffectPool | null = null;
   private geos: T.BufferGeometry[] = [];
   private mats: T.Material[] = [];
@@ -336,9 +644,22 @@ class WireframeSurfacePlugin implements ScenePlugin {
     this.isLight = isLight;
     if (this.mats[0] instanceof T.LineBasicMaterial) this.mats[0].color.set(isLight ? '#0284C7' : '#38BDF8');
     if (this.mats[1] instanceof T.LineBasicMaterial) this.mats[1].color.set(isLight ? '#4F46E5' : '#818CF8');
+    if (this.bgMat) {
+      this.bgMat.uniforms.uBg.value.set(isLight ? '#F8FAFC' : '#060913');
+      this.bgMat.uniforms.uGlowA.value.set(isLight ? '#0284C7' : '#38BDF8');
+      this.bgMat.uniforms.uGlowB.value.set(isLight ? '#4F46E5' : '#6366F1');
+      this.bgMat.uniforms.uStrength.value = isLight ? 0.11 : 0.18;
+    }
   }
 
   mount(ctx: SceneContext): void {
+    this.bgScene = new T.Scene();
+    this.bgCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const bgGeo = new T.PlaneGeometry(2, 2);
+    this.geos.push(bgGeo);
+    this.bgMat = buildBackdropShader(this.isLight);
+    this.bgScene.add(new T.Mesh(bgGeo, this.bgMat));
+
     const root = new T.Group();
     this.root = root;
     const cage = new T.Group();
@@ -346,25 +667,25 @@ class WireframeSurfacePlugin implements ScenePlugin {
     this.cage = cage;
     root.add(cage);
 
-    const ico = new T.IcosahedronGeometry(1.24, 3);
+    const ico = new T.IcosahedronGeometry(1.18, 3);
     const wire = new T.WireframeGeometry(ico);
     ico.dispose();
     this.geos.push(wire);
-    const matA = new T.LineBasicMaterial({ color: this.isLight ? '#0284C7' : '#38BDF8', transparent: true, opacity: 0.56 });
+    const matA = new T.LineBasicMaterial({ color: this.isLight ? '#0284C7' : '#38BDF8', transparent: true, opacity: 0.45 });
     this.mats.push(matA);
     cage.add(new T.LineSegments(wire, matA));
 
-    const ring = new T.TorusGeometry(2.26, 0.12, 6, 48);
+    const ring = new T.TorusGeometry(2.14, 0.08, 6, 56);
     const rWire = new T.WireframeGeometry(ring);
     ring.dispose();
     this.geos.push(rWire);
-    const matB = new T.LineBasicMaterial({ color: this.isLight ? '#4F46E5' : '#818CF8', transparent: true, opacity: 0.7 });
+    const matB = new T.LineBasicMaterial({ color: this.isLight ? '#4F46E5' : '#818CF8', transparent: true, opacity: 0.58 });
     this.mats.push(matB);
     const ringLines = new T.LineSegments(rWire, matB);
     ringLines.rotation.set(Math.PI * 0.37, 0, (-35 * Math.PI) / 180);
     root.add(ringLines);
 
-    const boxGeo = new T.BoxGeometry(1.4, 1.4, 1.4);
+    const boxGeo = new T.OctahedronGeometry(1.15, 0);
     this.geos.push(boxGeo);
     const boxMat = new T.MeshBasicMaterial({ color: 0xffffff, wireframe: true });
     this.mats.push(boxMat);
@@ -372,7 +693,7 @@ class WireframeSurfacePlugin implements ScenePlugin {
       name: 'orbisloom-wire-nodes',
       geometry: boxGeo,
       material: boxMat,
-      capacity: 128,
+      capacity: 64,
     });
 
     ctx.scene.add(root);
@@ -381,7 +702,15 @@ class WireframeSurfacePlugin implements ScenePlugin {
       {
         id: 'orbisloom.pass.wireframe',
         render: () => {
+          const prevAutoClear = ctx.renderer.autoClear;
+          ctx.renderer.autoClear = false;
+          ctx.renderer.clear(true, true, true);
+          if (this.bgScene && this.bgCam) {
+            ctx.renderer.render(this.bgScene, this.bgCam);
+          }
+          ctx.renderer.clearDepth();
           ctx.renderer.render(ctx.scene, ctx.camera);
+          ctx.renderer.autoClear = prevAutoClear;
         },
       },
       { owner: this.name },
@@ -390,20 +719,24 @@ class WireframeSurfacePlugin implements ScenePlugin {
 
   beforeRender(_ctx: SceneContext, frame: SceneFrameState): void {
     const pulse = this.getPulse();
-    if (this.cage) this.cage.rotation.y = -frame.timeSec * 0.25;
+    if (this.bgMat) {
+      this.bgMat.uniforms.uPulse.value = pulse;
+      this.bgMat.uniforms.uTime.value = frame.timeSec;
+    }
+    if (this.cage) this.cage.rotation.y = -frame.timeSec * 0.22;
     if (this.pool) {
       const list = this.getEntities();
-      const count = Math.min(128, list.length);
+      const count = Math.min(64, list.length);
       for (let i = 0; i < count; i++) {
         const n = list[i];
-        const s = n.scale * (1.2 + pulse * 0.65);
+        const s = n.scale * (1.25 + pulse * 0.6);
         this.dummy.position.set(n.x, n.y, n.z);
         this.dummy.rotation.set(frame.timeSec * 1.1, frame.timeSec * 0.7 + i, 0);
         this.dummy.scale.set(s, s, s);
         this.dummy.updateMatrix();
         this.mat4.copy(this.dummy.matrix);
         this.pool.setMatrixAt(i, this.mat4);
-        this.color.set(n.orbitIndex === 0 ? '#38BDF8' : n.orbitIndex === 1 ? '#818CF8' : '#F8FAFC');
+        this.color.set(n.orbitIndex === 0 ? '#38BDF8' : n.orbitIndex === 1 ? '#818CF8' : '#E2E8F0');
         this.pool.setColorAt(i, this.color);
       }
       this.pool.commit(count);
@@ -417,6 +750,10 @@ class WireframeSurfacePlugin implements ScenePlugin {
       ctx.scene.remove(this.root);
       this.root = null;
     }
+    this.bgMat?.dispose();
+    this.bgMat = null;
+    this.bgScene = null;
+    this.bgCam = null;
     for (const g of this.geos) g.dispose();
     this.geos.length = 0;
     for (const m of this.mats) m.dispose();
@@ -429,47 +766,39 @@ function createOrbisUITheme(isLight: boolean): Theme {
     colors: isLight
       ? {
           'ink-primary': 0x0f172a,
-          'ink-muted': 0x475569,
           'ink-subtle': 0x64748b,
-          'ink-accent': 0x0284c7,
           'ink-on-grad': 0xffffff,
           'ink-ok': 0x059669,
         }
       : {
           'ink-primary': 0xf8fafc,
-          'ink-muted': 0xcbd5e1,
-          'ink-subtle': 0x94a3b8,
-          'ink-accent': 0x38bdf8,
+          'ink-subtle': 0x64748b,
           'ink-on-grad': 0xffffff,
           'ink-ok': 0x34d399,
         },
     fonts: {
-      hero: { fontId: 'main', size: 50 },
-      heroMobile: { fontId: 'main', size: 32 },
-      sub: { fontId: 'main', size: 17 },
-      subMobile: { fontId: 'main', size: 15 },
       btn: { fontId: 'main', size: 14 },
+      mono: { fontId: 'main', size: 13 },
+      monoMobile: { fontId: 'main', size: 11 },
       small: { fontId: 'main', size: 12 },
-      micro: { fontId: 'main', size: 11 },
     },
     spacing: { xs: 4, sm: 8, md: 14, lg: 20, xl: 28 },
     styleBoxes: {
-      'box-clear': { textureKey: 'ol:clear', nineSlice: { top: 2, right: 2, bottom: 2, left: 2 } },
-      'box-pill': { textureKey: isLight ? 'ol:pill-light' : 'ol:pill-dark', nineSlice: { top: 18, right: 18, bottom: 18, left: 18 } },
-      'box-ghost': { textureKey: isLight ? 'ol:ghost-light' : 'ol:ghost-dark', nineSlice: { top: 18, right: 18, bottom: 18, left: 18 } },
-      'box-ghost-hover': { textureKey: isLight ? 'ol:ghost-hover-light' : 'ol:ghost-hover-dark', nineSlice: { top: 18, right: 18, bottom: 18, left: 18 } },
-      'box-primary': { textureKey: isLight ? 'ol:primary-light' : 'ol:primary-dark', nineSlice: { top: 18, right: 18, bottom: 18, left: 18 } },
-      'box-primary-hover': { textureKey: isLight ? 'ol:primary-hover-light' : 'ol:primary-hover-dark', nineSlice: { top: 18, right: 18, bottom: 18, left: 18 } },
-      'box-chip': { textureKey: isLight ? 'ol:chip-light' : 'ol:chip-dark', nineSlice: { top: 14, right: 14, bottom: 14, left: 14 } },
+      'box-clear': { textureKey: 'ol:clear', nineSlice: { top: 1, right: 1, bottom: 1, left: 1 } },
+      // 44px true capsule (22 + 22 == 44)
+      'box-ghost': { textureKey: isLight ? 'ol:ghost-light' : 'ol:ghost-dark', nineSlice: { top: 22, right: 22, bottom: 22, left: 22 } },
+      'box-ghost-hover': { textureKey: isLight ? 'ol:ghost-hover-light' : 'ol:ghost-hover-dark', nineSlice: { top: 22, right: 22, bottom: 22, left: 22 } },
+      'box-primary': { textureKey: isLight ? 'ol:primary-light' : 'ol:primary-dark', nineSlice: { top: 22, right: 22, bottom: 22, left: 22 } },
+      'box-primary-hover': { textureKey: isLight ? 'ol:primary-hover-light' : 'ol:primary-hover-dark', nineSlice: { top: 22, right: 22, bottom: 22, left: 22 } },
+      // 36px true capsule (18 + 18 == 36)
+      'box-chip': { textureKey: isLight ? 'ol:chip-light' : 'ol:chip-dark', nineSlice: { top: 18, right: 18, bottom: 18, left: 18 } },
+      'box-chip-hover': { textureKey: isLight ? 'ol:chip-hover-light' : 'ol:chip-hover-dark', nineSlice: { top: 18, right: 18, bottom: 18, left: 18 } },
     },
   });
 
   t.registerTheme('text', 'default', { font: 'btn', color: 'ink-primary' });
-  t.registerTheme('text', 'hero', { font: 'hero', color: 'ink-primary' });
-  t.registerTheme('text', 'heroMobile', { font: 'heroMobile', color: 'ink-primary' });
-  t.registerTheme('text', 'sub', { font: 'sub', color: 'ink-muted' });
-  t.registerTheme('text', 'subMobile', { font: 'subMobile', color: 'ink-muted' });
-  t.registerTheme('text', 'eyebrow', { font: 'micro', color: 'ink-accent' });
+  t.registerTheme('text', 'mono', { font: 'mono', color: 'ink-primary' });
+  t.registerTheme('text', 'monoMobile', { font: 'monoMobile', color: 'ink-primary' });
   t.registerTheme('text', 'subtle', { font: 'small', color: 'ink-subtle' });
   t.registerTheme('text', 'onGrad', { font: 'btn', color: 'ink-on-grad' });
   t.registerTheme('text', 'smallPrimary', { font: 'small', color: 'ink-primary' });
@@ -477,7 +806,6 @@ function createOrbisUITheme(isLight: boolean): Theme {
 
   t.registerTheme('panel', 'default', { background: 'box-clear', padding: 'xs' });
   t.registerTheme('panel', 'container', { background: 'box-clear', padding: 'xs' });
-  t.registerTheme('panel', 'pill', { background: 'box-pill', padding: 'sm' });
 
   t.registerTheme('button', 'default', {
     background: { normal: 'box-ghost', hover: 'box-ghost-hover', pressed: 'box-ghost', disabled: 'box-ghost' },
@@ -494,8 +822,23 @@ function createOrbisUITheme(isLight: boolean): Theme {
     text: 'default',
     padding: 'md',
   });
+  t.registerTheme('button', 'monoGhost', {
+    background: { normal: 'box-ghost', hover: 'box-ghost-hover', pressed: 'box-ghost', disabled: 'box-ghost' },
+    text: 'mono',
+    padding: 'md',
+  });
+  t.registerTheme('button', 'monoGhostMobile', {
+    background: { normal: 'box-ghost', hover: 'box-ghost-hover', pressed: 'box-ghost', disabled: 'box-ghost' },
+    text: 'monoMobile',
+    padding: 'sm',
+  });
+  t.registerTheme('button', 'monoCopied', {
+    background: { normal: 'box-ghost-hover', hover: 'box-ghost-hover', pressed: 'box-ghost', disabled: 'box-ghost' },
+    text: 'ok',
+    padding: 'md',
+  });
   t.registerTheme('button', 'ctrl', {
-    background: { normal: 'box-chip', hover: 'box-ghost-hover', pressed: 'box-chip', disabled: 'box-chip' },
+    background: { normal: 'box-chip', hover: 'box-chip-hover', pressed: 'box-chip', disabled: 'box-chip' },
     text: 'smallPrimary',
     padding: 'sm',
   });
@@ -504,90 +847,152 @@ function createOrbisUITheme(isLight: boolean): Theme {
     text: 'subtle',
     padding: 'xs',
   });
-  t.registerTheme('button', 'install', {
-    background: { normal: 'box-pill', hover: 'box-ghost-hover', pressed: 'box-pill', disabled: 'box-pill' },
-    text: 'default',
-    padding: 'sm',
-  });
   t.validate();
   return t;
 }
 
 function registerOrbisSkins(assets: ReturnType<typeof createUIHost>['assets']): void {
-  const transparent = document.createElement('canvas');
-  transparent.width = 4;
-  transparent.height = 4;
-  assets.loadDataUrlTexture('ol:clear', transparent.toDataURL('image/png'), false);
+  const clearCanvas = document.createElement('canvas');
+  clearCanvas.width = 4;
+  clearCanvas.height = 4;
+  assets.registerTexture('ol:clear', canvasToTexture2D(clearCanvas, 4, 4));
 
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
     'ol:primary-dark',
-    makeRoundedSkinDataUrl({ fillStart: '#38BDF8', fillEnd: '#6366F1', stroke: 'rgba(248,250,252,0.28)', strokeWidth: 2, radius: 22 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 88,
+      logicalH: 44,
+      fillStart: '#38BDF8',
+      fillMid: '#5496F7',
+      fillEnd: '#6366F1',
+      stroke: 'rgba(255,255,255,0.24)',
+      topSheen: 'rgba(255,255,255,0.26)',
+    }),
   );
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
     'ol:primary-hover-dark',
-    makeRoundedSkinDataUrl({ fillStart: '#56CCF8', fillEnd: '#7B7EF8', stroke: 'rgba(248,250,252,0.52)', strokeWidth: 2, radius: 22 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 88,
+      logicalH: 44,
+      fillStart: '#56CCF8',
+      fillMid: '#6CA7FA',
+      fillEnd: '#7B7EF8',
+      stroke: 'rgba(255,255,255,0.42)',
+      topSheen: 'rgba(255,255,255,0.34)',
+    }),
   );
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
     'ol:primary-light',
-    makeRoundedSkinDataUrl({ fillStart: '#0284C7', fillEnd: '#4F46E5', stroke: 'rgba(255,255,255,0.35)', strokeWidth: 2, radius: 22 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 88,
+      logicalH: 44,
+      fillStart: '#0284C7',
+      fillMid: '#2563EB',
+      fillEnd: '#4F46E5',
+      stroke: 'rgba(255,255,255,0.28)',
+      topSheen: 'rgba(255,255,255,0.24)',
+    }),
   );
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
     'ol:primary-hover-light',
-    makeRoundedSkinDataUrl({ fillStart: '#0EA5E9', fillEnd: '#6366F1', stroke: 'rgba(255,255,255,0.55)', strokeWidth: 2, radius: 22 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 88,
+      logicalH: 44,
+      fillStart: '#0EA5E9',
+      fillMid: '#3B82F6',
+      fillEnd: '#6366F1',
+      stroke: 'rgba(255,255,255,0.45)',
+      topSheen: 'rgba(255,255,255,0.32)',
+    }),
   );
 
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
     'ol:ghost-dark',
-    makeRoundedSkinDataUrl({ fillStart: 'rgba(15,23,42,0.72)', stroke: 'rgba(148,163,184,0.28)', strokeWidth: 2, radius: 22 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 88,
+      logicalH: 44,
+      fillStart: 'rgba(15,23,42,0.66)',
+      stroke: 'rgba(148,163,184,0.20)',
+      topSheen: 'rgba(255,255,255,0.09)',
+    }),
   );
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
     'ol:ghost-hover-dark',
-    makeRoundedSkinDataUrl({ fillStart: 'rgba(30,41,59,0.88)', stroke: 'rgba(56,189,248,0.68)', strokeWidth: 2, radius: 22 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 88,
+      logicalH: 44,
+      fillStart: 'rgba(30,41,59,0.86)',
+      stroke: 'rgba(56,189,248,0.48)',
+      topSheen: 'rgba(255,255,255,0.14)',
+    }),
   );
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
     'ol:ghost-light',
-    makeRoundedSkinDataUrl({ fillStart: 'rgba(255,255,255,0.86)', stroke: 'rgba(15,23,42,0.16)', strokeWidth: 2, radius: 22 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 88,
+      logicalH: 44,
+      fillStart: 'rgba(255,255,255,0.86)',
+      stroke: 'rgba(15,23,42,0.11)',
+      topSheen: 'rgba(255,255,255,0.9)',
+    }),
   );
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
     'ol:ghost-hover-light',
-    makeRoundedSkinDataUrl({ fillStart: 'rgba(241,245,249,0.96)', stroke: 'rgba(37,99,235,0.55)', strokeWidth: 2, radius: 22 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 88,
+      logicalH: 44,
+      fillStart: 'rgba(255,255,255,0.98)',
+      stroke: 'rgba(37,99,235,0.38)',
+      topSheen: 'rgba(255,255,255,0.96)',
+    }),
   );
 
-  assets.loadDataUrlTexture(
-    'ol:pill-dark',
-    makeRoundedSkinDataUrl({ fillStart: 'rgba(11,17,32,0.78)', stroke: 'rgba(56,189,248,0.38)', strokeWidth: 2, radius: 24 }),
-    false,
-  );
-  assets.loadDataUrlTexture(
-    'ol:pill-light',
-    makeRoundedSkinDataUrl({ fillStart: 'rgba(255,255,255,0.90)', stroke: 'rgba(37,99,235,0.32)', strokeWidth: 2, radius: 24 }),
-    false,
-  );
-
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
     'ol:chip-dark',
-    makeRoundedSkinDataUrl({ fillStart: 'rgba(15,23,42,0.66)', stroke: 'rgba(148,163,184,0.22)', strokeWidth: 2, radius: 18 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 72,
+      logicalH: 36,
+      fillStart: 'rgba(15,23,42,0.64)',
+      stroke: 'rgba(148,163,184,0.18)',
+      topSheen: 'rgba(255,255,255,0.08)',
+    }),
   );
-  assets.loadDataUrlTexture(
+  assets.registerTexture(
+    'ol:chip-hover-dark',
+    makeCapsuleTexture({
+      logicalW: 72,
+      logicalH: 36,
+      fillStart: 'rgba(30,41,59,0.88)',
+      stroke: 'rgba(56,189,248,0.48)',
+      topSheen: 'rgba(255,255,255,0.14)',
+    }),
+  );
+  assets.registerTexture(
     'ol:chip-light',
-    makeRoundedSkinDataUrl({ fillStart: 'rgba(255,255,255,0.84)', stroke: 'rgba(15,23,42,0.14)', strokeWidth: 2, radius: 18 }),
-    false,
+    makeCapsuleTexture({
+      logicalW: 72,
+      logicalH: 36,
+      fillStart: 'rgba(255,255,255,0.86)',
+      stroke: 'rgba(15,23,42,0.11)',
+      topSheen: 'rgba(255,255,255,0.88)',
+    }),
+  );
+  assets.registerTexture(
+    'ol:chip-hover-light',
+    makeCapsuleTexture({
+      logicalW: 72,
+      logicalH: 36,
+      fillStart: 'rgba(255,255,255,0.98)',
+      stroke: 'rgba(37,99,235,0.38)',
+      topSheen: 'rgba(255,255,255,0.96)',
+    }),
   );
 }
 
 /**
  * Whole-site WebGL2 renderer powered 100% by `@orbisloom/vertecs@0.2.0`:
- * - Pass 1 (`SceneHost`): S-3 3D OrbisLoom sculpture + 96 ECS entities (`InstancedEffectPool`) + live `host.swap()`
- * - Pass 2 (`UIHost`): Entire minimalist website UI rendered natively inside WebGL2 with `crispText: true`
+ * - 75% viewport dedicated to the tactile 3D OrbisLoom sculpture + halo + click shockwave + deep-field dust
+ * - Ultra-minimalist UIHost Pass 2 matching native DOM 1:1 (1 headline + 3 tactile pills + clean edge bars)
  */
 export function mountVertecsWholeSite(
   container: HTMLElement,
@@ -601,6 +1006,7 @@ export function mountVertecsWholeSite(
   let copied = false;
   let copyTimer: number | null = null;
   let pulseValue = 0;
+  let waveValue = 0;
   let fps = 60;
   let disposed = false;
 
@@ -615,15 +1021,14 @@ export function mountVertecsWholeSite(
   container.innerHTML = '';
   container.appendChild(canvas);
 
-  // 1. ECS World & 96 orbital entities
   const game = createGame({ fixedDt: 1 / 60 });
   const orbitConfigs = [
-    { radius: 2.26, tiltX: Math.PI * 0.37, tiltZ: (-35 * Math.PI) / 180, speed: 0.42 },
-    { radius: 2.72, tiltX: -Math.PI * 0.31, tiltZ: 0.44, speed: -0.28 },
-    { radius: 1.84, tiltX: Math.PI * 0.45, tiltZ: -0.22, speed: 0.34 },
+    { radius: 2.14, tiltX: Math.PI * 0.37, tiltZ: (-35 * Math.PI) / 180, speed: 0.38 },
+    { radius: 2.5, tiltX: -Math.PI * 0.31, tiltZ: 0.44, speed: -0.24 },
+    { radius: 1.72, tiltX: Math.PI * 0.45, tiltZ: -0.22, speed: 0.3 },
   ];
   const snaps: EntitySnap[] = [];
-  for (let i = 0; i < 96; i++) {
+  for (let i = 0; i < 48; i++) {
     const oi = i % 3;
     const cfg = orbitConfigs[oi];
     const e = game.world.createEntity(`orb-${i}`);
@@ -631,15 +1036,15 @@ export function mountVertecsWholeSite(
     e.addComponent(
       new OrbitNode({
         orbitIndex: oi,
-        angle: (i / 96) * Math.PI * 2 * 3,
-        speed: cfg.speed * (0.86 + ((i * 17) % 10) * 0.03),
-        radius: cfg.radius + (((i * 7) % 5) - 2) * 0.04,
+        angle: (i / 48) * Math.PI * 2 * 3,
+        speed: cfg.speed * (0.9 + ((i * 13) % 7) * 0.028),
+        radius: cfg.radius + (((i * 5) % 3) - 1) * 0.014,
         tiltX: cfg.tiltX,
         tiltZ: cfg.tiltZ,
-        scale: oi === 0 ? 0.052 : 0.038,
+        scale: oi === 0 ? 0.032 : 0.022,
       }),
     );
-    snaps.push({ x: 0, y: 0, z: 0, scale: 0.045, orbitIndex: oi });
+    snaps.push({ x: 0, y: 0, z: 0, scale: 0.026, orbitIndex: oi });
   }
 
   game.commands.define({
@@ -647,7 +1052,8 @@ export function mountVertecsWholeSite(
     summary: 'Trigger orbital energy wave',
     args: S.obj({ boost: S.num({ min: 0.1, max: 2 }) }),
     handler: ({ boost }: { boost: number }) => {
-      pulseValue = Math.min(1.4, pulseValue + boost);
+      pulseValue = Math.min(1.3, pulseValue + boost);
+      waveValue = 1.0;
       return { ok: true };
     },
   });
@@ -665,7 +1071,7 @@ export function mountVertecsWholeSite(
           const ent = world.getEntity(n.entityId);
           const tr = ent?.getComponent(Transform3D);
           if (!tr) continue;
-          n.angle += n.speed * (1 + pulseValue * 1.4) * dt;
+          n.angle += n.speed * (1 + pulseValue * 1.25) * dt;
           tmpVec.set(Math.cos(n.angle) * n.radius, 0, Math.sin(n.angle) * n.radius);
           tmpEuler.set(n.tiltX, 0, n.tiltZ);
           tmpVec.applyEuler(tmpEuler);
@@ -679,26 +1085,30 @@ export function mountVertecsWholeSite(
             s.orbitIndex = n.orbitIndex;
           }
         }
-        pulseValue = Math.max(0, pulseValue - dt * 1.6);
+        pulseValue = Math.max(0, pulseValue - dt * 1.45);
+        waveValue = Math.max(0, waveValue - dt * 0.9);
       },
     }),
   );
 
-  // 2. SceneHost (Pass 1: 3D OrbisLoom)
-  const camera = new T.PerspectiveCamera(40, 16 / 9, 0.1, 100);
+  const camera = new T.PerspectiveCamera(38, 16 / 9, 0.1, 100);
   const host = createSceneHost({
     canvas,
     camera,
     rendererParams: { alpha: false, antialias: true, powerPreference: 'high-performance' },
   });
-  host.renderer.setClearColor(themeMode === 'light' ? 0xf8fafc : 0x070b14, 1);
+  host.renderer.setClearColor(themeMode === 'light' ? 0xf8fafc : 0x060913, 1);
   host.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-  const loomPlugin = new OrbisLoomSurfacePlugin(themeMode === 'light', () => pulseValue, () => snaps);
+  const loomPlugin = new OrbisLoomSurfacePlugin(
+    themeMode === 'light',
+    () => pulseValue,
+    () => waveValue,
+    () => snaps,
+  );
   const wirePlugin = new WireframeSurfacePlugin(themeMode === 'light', () => pulseValue, () => snaps);
   host.use(loomPlugin);
 
-  // 3. UIHost (Pass 2: Whole Website UI inside WebGL2!)
   const uiTheme = createOrbisUITheme(themeMode === 'light');
   const uiHost = createUIHost(game.world, container, {
     sceneHost: host,
@@ -712,20 +1122,20 @@ export function mountVertecsWholeSite(
   });
   registerOrbisSkins(uiHost.assets);
 
-  // Rasterize S-3 SVG wordmarks at 2x linear-filtered resolution for crisp WebGL2 rendering
   let wordmarkReady = false;
-  const loadCrispSvgTexture = (key: string, url: string, w = 440, h = 128): Promise<void> =>
+  const loadCrispSvgTexture = (key: string, url: string, logicalW = 140, logicalH = 40): Promise<void> =>
     new Promise((resolve, reject) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         if (disposed) return resolve();
+        const dpr = 3;
         const c = document.createElement('canvas');
-        c.width = w;
-        c.height = h;
+        c.width = logicalW * dpr;
+        c.height = logicalH * dpr;
         const ctx2d = c.getContext('2d')!;
-        ctx2d.drawImage(img, 0, 0, w, h);
-        uiHost.assets.loadDataUrlTexture(key, c.toDataURL('image/png'), false);
+        ctx2d.drawImage(img, 0, 0, c.width, c.height);
+        uiHost.assets.registerTexture(key, canvasToTexture2D(c, logicalW, logicalH));
         resolve();
       };
       img.onerror = () => reject(new Error(`Failed to load ${url}`));
@@ -741,11 +1151,28 @@ export function mountVertecsWholeSite(
       wordmarkReady = true;
       rebuildUi();
     })
-    .catch(() => { /* fallback text mark stays active */ });
+    .catch(() => {});
 
-  const openUrl = (href: string, sameTab = false) => {
-    if (sameTab) window.location.href = href;
-    else window.open(href, '_blank', 'noopener');
+  let headlineCacheKey = '';
+  let headlineBox = { width: 420, height: 60 };
+  const ensureHeadlineTexture = (portrait: boolean): { key: string; width: number; height: number } => {
+    const isLight = themeMode === 'light';
+    const text = MINIMAL_COPY[lang].title;
+    const maxW = portrait ? Math.max(260, uiHost.width - 36) : Math.min(820, uiHost.width - 84);
+    const key = `ol:headline:${lang}:${themeMode}:${portrait ? 'p' : 'l'}:${Math.round(maxW)}`;
+    if (key !== headlineCacheKey) {
+      headlineCacheKey = key;
+      const fontSize = portrait ? 27 : 46;
+      const color = isLight ? '#0F172A' : '#F8FAFC';
+      const built = makeHeadlineTexture(text, fontSize, color, maxW);
+      uiHost.assets.registerTexture(key, built.tex);
+      headlineBox = { width: built.width, height: built.height };
+    }
+    return { key, width: headlineBox.width, height: headlineBox.height };
+  };
+
+  const openUrl = (href: string) => {
+    window.open(href, '_blank', 'noopener');
   };
 
   const triggerCopy = () => {
@@ -763,7 +1190,7 @@ export function mountVertecsWholeSite(
   const triggerSwap = () => {
     surface = surface === 'loom' ? 'wireframe' : 'loom';
     host.swap('renderer.surface', surface === 'loom' ? loomPlugin : wirePlugin);
-    game.commands.dispatch({ source: 'visitor:ui', op: 'loom.pulse', args: { boost: 1.0 } });
+    game.commands.dispatch({ source: 'visitor:ui', op: 'loom.pulse', args: { boost: 0.9 } });
     rebuildUi();
   };
 
@@ -772,19 +1199,20 @@ export function mountVertecsWholeSite(
 
   const buildTree = (): UINodeDef => {
     const c = MINIMAL_COPY[lang];
-    const portrait = uiHost.height > uiHost.width;
+    const portrait = window.innerHeight > window.innerWidth;
     const isLight = themeMode === 'light';
     const wordmarkKey = isLight ? 'ol:wordmark-light' : 'ol:wordmark-dark';
-    const padX = portrait ? 20 : 40;
-    const padY = portrait ? 18 : 24;
+    const padX = portrait ? 18 : 42;
+    const padY = portrait ? 18 : 20;
+    const hl = ensureHeadlineTexture(portrait);
 
     const brandNode: UINodeDef = wordmarkReady
       ? {
           type: 'image',
           id: 'brand-logo',
           textureKey: wordmarkKey,
-          width: portrait ? 124 : 152,
-          height: portrait ? 36 : 44,
+          width: portrait ? 104 : 128,
+          height: portrait ? 30 : 36,
           blocksInput: false,
         }
       : {
@@ -801,8 +1229,8 @@ export function mountVertecsWholeSite(
       width: 'fill',
       height: 'auto',
       anchor: { anchor: 'TOP_LEFT', offsetX: 0, offsetY: 0 },
-      padding: { top: padY, right: padX, bottom: 10, left: padX },
-      layout: { direction: 'row', justify: 'space-between', align: 'center', gap: 10 },
+      padding: { top: padY, right: padX, bottom: 8, left: padX },
+      layout: { direction: 'row', justify: 'space-between', align: 'center', gap: 8 },
       blocksInput: false,
       children: [
         brandNode,
@@ -818,30 +1246,37 @@ export function mountVertecsWholeSite(
               type: 'button',
               id: 'btn-renderer',
               theme: 'ctrl',
+              height: 36,
               label: `● ${portrait ? c.rendererVertecsShort : c.rendererVertecs}`,
-              padding: { top: 8, right: 12, bottom: 8, left: 12 },
+              padding: { top: 0, right: portrait ? 12 : 14, bottom: 0, left: portrait ? 12 : 14 },
               onClick: () => callbacks.onSwitchToDom(),
             },
             {
               type: 'button',
               id: 'btn-lang',
               theme: 'ctrl',
+              height: 36,
               label: lang === 'zh' ? 'EN' : '中文',
-              padding: { top: 8, right: 11, bottom: 8, left: 11 },
+              padding: { top: 0, right: 13, bottom: 0, left: 13 },
               onClick: () => callbacks.onToggleLang(),
             },
             {
               type: 'button',
               id: 'btn-theme',
               theme: 'ctrl',
+              width: 36,
+              height: 36,
               label: isLight ? '☾' : '☀',
-              padding: { top: 8, right: 11, bottom: 8, left: 11 },
+              padding: { top: 0, right: 0, bottom: 0, left: 0 },
               onClick: () => callbacks.onToggleTheme(),
             },
           ],
         },
       ],
     };
+
+    const installLabel = copied ? c.copied : `$ ${c.installCmd}`;
+    const installTheme = copied ? 'monoCopied' : portrait ? 'monoGhostMobile' : 'monoGhost';
 
     const heroActions: UINodeDef = portrait
       ? {
@@ -856,9 +1291,10 @@ export function mountVertecsWholeSite(
               type: 'button',
               id: 'btn-bench',
               theme: 'primary',
-              width: 304,
+              width: 326,
+              height: 44,
               label: c.ctaBenchShort,
-              padding: { top: 12, right: 20, bottom: 12, left: 20 },
+              padding: { top: 0, right: 20, bottom: 0, left: 20 },
               onClick: () => openUrl(URLS.benchmarks),
             },
             {
@@ -866,26 +1302,28 @@ export function mountVertecsWholeSite(
               id: 'hero-actions-row2',
               width: 'auto',
               height: 'auto',
-              layout: { direction: 'row', align: 'center', gap: 10 },
+              layout: { direction: 'row', align: 'center', gap: 9 },
               blocksInput: false,
               children: [
                 {
                   type: 'button',
-                  id: 'btn-github',
-                  theme: 'ghost',
-                  width: 147,
-                  label: c.ctaGithub,
-                  padding: { top: 10, right: 14, bottom: 10, left: 14 },
-                  onClick: () => openUrl(URLS.github),
+                  id: 'btn-install',
+                  theme: installTheme,
+                  width: 212,
+                  height: 44,
+                  label: installLabel,
+                  padding: { top: 0, right: 10, bottom: 0, left: 10 },
+                  onClick: triggerCopy,
                 },
                 {
                   type: 'button',
-                  id: 'btn-npm',
+                  id: 'btn-github',
                   theme: 'ghost',
-                  width: 147,
-                  label: c.ctaNpm,
-                  padding: { top: 10, right: 14, bottom: 10, left: 14 },
-                  onClick: () => openUrl(URLS.npm),
+                  width: 105,
+                  height: 44,
+                  label: c.ctaGithub,
+                  padding: { top: 0, right: 12, bottom: 0, left: 12 },
+                  onClick: () => openUrl(URLS.github),
                 },
               ],
             },
@@ -896,79 +1334,57 @@ export function mountVertecsWholeSite(
           id: 'hero-actions-desktop',
           width: 'auto',
           height: 'auto',
-          layout: { direction: 'row', align: 'center', gap: 12 },
+          layout: { direction: 'row', align: 'center', gap: 11 },
           blocksInput: false,
           children: [
             {
               type: 'button',
               id: 'btn-bench',
               theme: 'primary',
+              height: 44,
               label: c.ctaBench,
-              padding: { top: 13, right: 24, bottom: 13, left: 24 },
+              padding: { top: 0, right: 24, bottom: 0, left: 24 },
               onClick: () => openUrl(URLS.benchmarks),
+            },
+            {
+              type: 'button',
+              id: 'btn-install',
+              theme: installTheme,
+              height: 44,
+              label: installLabel,
+              padding: { top: 0, right: 20, bottom: 0, left: 20 },
+              onClick: triggerCopy,
             },
             {
               type: 'button',
               id: 'btn-github',
               theme: 'ghost',
+              height: 44,
               label: c.ctaGithub,
-              padding: { top: 13, right: 20, bottom: 13, left: 20 },
+              padding: { top: 0, right: 20, bottom: 0, left: 20 },
               onClick: () => openUrl(URLS.github),
-            },
-            {
-              type: 'button',
-              id: 'btn-npm',
-              theme: 'ghost',
-              label: c.ctaNpm,
-              padding: { top: 13, right: 20, bottom: 13, left: 20 },
-              onClick: () => openUrl(URLS.npm),
             },
           ],
         };
 
+    // Ultra-clean 2-element hero anchor sitting cleanly near bottom — leaves 75% of screen for 3D sculpture!
     const heroStack: UINodeDef = {
       type: 'vbox',
       id: 'hero-stack',
       width: 'fill',
       height: 'auto',
-      anchor: { anchor: 'BOTTOM_CENTER', offsetX: 0, offsetY: portrait ? -82 : -92 },
+      anchor: { anchor: 'BOTTOM_CENTER', offsetX: 0, offsetY: portrait ? -80 : -86 },
       padding: { top: 0, right: padX, bottom: 0, left: padX },
-      layout: { direction: 'column', align: 'center', gap: portrait ? 13 : 16 },
+      layout: { direction: 'column', align: 'center', gap: portrait ? 16 : 20 },
       blocksInput: false,
       children: [
         {
-          type: 'text',
-          id: 'eyebrow',
-          theme: 'eyebrow',
-          text: c.eyebrow,
-          align: 'center',
+          type: 'image',
+          id: 'headline-img',
+          textureKey: hl.key,
+          width: hl.width,
+          height: hl.height,
           blocksInput: false,
-        },
-        {
-          type: 'text',
-          id: 'headline',
-          theme: portrait ? 'heroMobile' : 'hero',
-          text: c.title,
-          align: 'center',
-          maxWidth: portrait ? 380 : 920,
-          blocksInput: false,
-        },
-        {
-          type: 'text',
-          id: 'subtitle',
-          theme: portrait ? 'subMobile' : 'sub',
-          text: c.subtitle,
-          align: 'center',
-          maxWidth: portrait ? 360 : 680,
-          blocksInput: false,
-        },
-        {
-          type: 'button',
-          id: 'btn-install',
-          theme: 'install',
-          label: `$ ${c.installCmd}   ·   ${copied ? c.copied : c.copy}`,
-          padding: { top: 10, right: 18, bottom: 10, left: 18 },
-          onClick: triggerCopy,
         },
         heroActions,
       ],
@@ -980,8 +1396,8 @@ export function mountVertecsWholeSite(
       width: 'fill',
       height: 'auto',
       anchor: { anchor: 'BOTTOM_LEFT', offsetX: 0, offsetY: 0 },
-      padding: { top: 10, right: padX, bottom: portrait ? 18 : 22, left: padX },
-      layout: { direction: 'row', justify: 'space-between', align: 'center', gap: 10 },
+      padding: { top: 8, right: padX, bottom: portrait ? 16 : 18, left: padX },
+      layout: { direction: 'row', justify: 'space-between', align: 'center', gap: 8 },
       blocksInput: false,
       children: [
         {
@@ -989,22 +1405,29 @@ export function mountVertecsWholeSite(
           id: 'bottom-left',
           width: 'auto',
           height: 'auto',
-          layout: { direction: 'row', align: 'center', gap: 10 },
+          layout: { direction: 'row', align: 'center', gap: portrait ? 8 : 10 },
           blocksInput: false,
           children: [
             {
               type: 'text',
               id: 'live-stats',
               theme: 'ok',
-              text: portrait ? `${fps} FPS · 96 ECS` : `Vertecs WebGL2 · ${fps} FPS · 96 ECS`,
+              text: portrait ? `${fps} FPS` : `Vertecs WebGL2 · ${fps} FPS`,
               blocksInput: false,
             },
             {
               type: 'button',
               id: 'btn-swap',
               theme: 'ctrl',
-              label: surface === 'loom' ? c.swapLoom : c.swapWire,
-              padding: { top: 6, right: 11, bottom: 6, left: 11 },
+              height: 36,
+              label: portrait
+                ? surface === 'loom'
+                  ? c.swapShortLoom
+                  : c.swapShortWire
+                : surface === 'loom'
+                  ? c.swapLoom
+                  : c.swapWire,
+              padding: { top: 0, right: portrait ? 11 : 13, bottom: 0, left: portrait ? 11 : 13 },
               onClick: triggerSwap,
             },
           ],
@@ -1014,23 +1437,25 @@ export function mountVertecsWholeSite(
           id: 'bottom-right',
           width: 'auto',
           height: 'auto',
-          layout: { direction: 'row', align: 'center', gap: portrait ? 6 : 10 },
+          layout: { direction: 'row', align: 'center', gap: portrait ? 8 : 12 },
           blocksInput: false,
           children: [
             {
               type: 'button',
               id: 'link-orig',
               theme: 'link',
-              label: c.linkOrig,
-              padding: { top: 6, right: 8, bottom: 6, left: 8 },
+              height: 32,
+              label: portrait ? c.linkOrigShort : c.linkOrig,
+              padding: { top: 0, right: 6, bottom: 0, left: 6 },
               onClick: () => openUrl(URLS.demoOrig),
             },
             {
               type: 'button',
               id: 'link-vert',
               theme: 'link',
-              label: c.linkVert,
-              padding: { top: 6, right: 8, bottom: 6, left: 8 },
+              height: 32,
+              label: portrait ? c.linkVertShort : c.linkVert,
+              padding: { top: 0, right: 6, bottom: 0, left: 6 },
               onClick: () => openUrl(URLS.demoVert),
             },
             ...(portrait
@@ -1040,8 +1465,9 @@ export function mountVertecsWholeSite(
                     type: 'button' as const,
                     id: 'link-docs',
                     theme: 'link',
+                    height: 32,
                     label: c.linkDocs,
-                    padding: { top: 6, right: 8, bottom: 6, left: 8 },
+                    padding: { top: 0, right: 6, bottom: 0, left: 6 },
                     onClick: () => openUrl(URLS.docs),
                   },
                 ]),
@@ -1070,7 +1496,6 @@ export function mountVertecsWholeSite(
     }
   }
 
-  // Pointer parallax + cursor hint + background click pulse
   let pointerX = 0;
   let pointerY = 0;
   let smoothX = 0;
@@ -1083,14 +1508,15 @@ export function mountVertecsWholeSite(
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     host.resize(w, h);
+    game.step(0);
     const portrait = h > w;
     if (portrait !== lastPortrait) {
       lastPortrait = portrait;
+      headlineCacheKey = '';
       rebuildUi();
     }
   };
   syncSize();
-  // Step once so UIHost computes logical size before mounting UI tree
   game.step(1 / 60);
   rebuildUi();
 
@@ -1113,7 +1539,6 @@ export function mountVertecsWholeSite(
   container.addEventListener('pointermove', onPointerMove, { passive: true });
   container.addEventListener('pointerdown', onPointerDown, { passive: true });
 
-  // Animation loop
   let rafId = 0;
   let lastMs = performance.now();
   const startMs = lastMs;
@@ -1135,25 +1560,25 @@ export function mountVertecsWholeSite(
     smoothX += (pointerX - smoothX) * 0.06;
     smoothY += (pointerY - smoothY) * 0.06;
 
-    // Frame the 3D S-3 sculpture cleanly in the upper focal band so text below NEVER overlaps it!
+    // Give the S-3 sculpture heroic scale in the vast upper 72% space — zero overlap with the bottom UI anchor!
     const portrait = window.innerHeight > window.innerWidth;
     const elapsedSec = (nowMs - startMs) * 0.001;
-    const yaw = smoothX * 0.55 + Math.sin(elapsedSec * 0.22) * 0.14;
-    const dist = portrait ? 10.6 : 9.0;
-    const focusY = portrait ? -1.45 : -1.05;
-    camera.position.set(Math.sin(yaw) * dist, 0.45 - smoothY * 0.75 + focusY, Math.cos(yaw) * dist);
+    const yaw = smoothX * 0.48 + Math.sin(elapsedSec * 0.22) * 0.14;
+    const dist = portrait ? 14.4 : 9.4;
+    const focusY = portrait ? -1.55 : -0.82;
+    camera.position.set(Math.sin(yaw) * dist, 0.32 - smoothY * 0.55 + focusY, Math.cos(yaw) * dist);
     camera.lookAt(0, focusY, 0);
 
     host.renderFrame(elapsedSec, dt);
 
     fpsAccum += dt;
     fpsFrames++;
-    if (nowMs - lastHudMs >= 800 && fpsAccum > 0) {
+    if (nowMs - lastHudMs >= 900 && fpsAccum > 0) {
       const nextFps = Math.round(fpsFrames / fpsAccum);
       fpsAccum = 0;
       fpsFrames = 0;
       lastHudMs = nowMs;
-      if (Math.abs(nextFps - fps) >= 2) {
+      if (Math.abs(nextFps - fps) >= 3) {
         fps = nextFps;
         rebuildUi();
       }
@@ -1170,11 +1595,12 @@ export function mountVertecsWholeSite(
       themeMode = next.theme;
       if (themeChanged) {
         const isLight = themeMode === 'light';
-        host.renderer.setClearColor(isLight ? 0xf8fafc : 0x070b14, 1);
+        host.renderer.setClearColor(isLight ? 0xf8fafc : 0x060913, 1);
         loomPlugin.setLight(isLight);
         wirePlugin.setLight(isLight);
         uiHost.ui.setTheme(createOrbisUITheme(isLight));
       }
+      headlineCacheKey = '';
       rebuildUi();
     },
     dispose() {

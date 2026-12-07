@@ -14,8 +14,8 @@ export interface DomSiteHandle {
 }
 
 /**
- * Pure DOM minimalist whole-site fallback renderer (zero WebGL / zero Three.js).
- * Mirrors `vertecsSite.ts` 1:1 in S-3 brand palette, typography, and single-viewport composition.
+ * Pure DOM ultra-minimalist whole-site fallback renderer (zero WebGL / zero Three.js).
+ * Mirrors `vertecsSite.ts` 1:1: vast orbital centerpiece + single headline + 3 tactile pills.
  */
 export function mountDomWholeSite(
   container: HTMLElement,
@@ -63,7 +63,7 @@ export function mountDomWholeSite(
             <button id="dom-btn-lang" class="dom-pill-ctrl" type="button" aria-label="Toggle language">
               ${lang === 'zh' ? 'EN' : '中文'}
             </button>
-            <button id="dom-btn-theme" class="dom-pill-ctrl" type="button" aria-label="Toggle theme">
+            <button id="dom-btn-theme" class="dom-pill-ctrl dom-pill-icon" type="button" aria-label="Toggle theme">
               ${theme === 'light' ? '☾' : '☀'}
             </button>
           </div>
@@ -75,25 +75,16 @@ export function mountDomWholeSite(
           </div>
 
           <section class="dom-hero">
-            <p class="dom-eyebrow">${c.eyebrow}</p>
             <h1 class="dom-title">${c.title}</h1>
-            <p class="dom-subtitle">${c.subtitle}</p>
-
-            <button id="dom-btn-install" class="dom-install" type="button" aria-label="Copy npm install command">
-              <span class="dom-prompt">$</span>
-              <code>${c.installCmd}</code>
-              <span class="dom-sep">·</span>
-              <span class="dom-copy-state ${copied ? 'is-copied' : ''}">${copied ? c.copied : c.copy}</span>
-            </button>
-
             <div class="dom-actions">
               <a class="dom-btn dom-btn-primary" href="${URLS.benchmarks}" target="_blank" rel="noopener">
-                <span class="label-full">${c.ctaBench}</span>
-                <span class="label-short">${c.ctaBenchShort}</span>
+                ${c.ctaBench}
               </a>
               <div class="dom-actions-secondary">
+                <button id="dom-btn-install" class="dom-btn dom-btn-ghost dom-btn-mono" type="button">
+                  <span class="dom-copy-label ${copied ? 'is-copied' : ''}">${copied ? c.copied : `$ ${c.installCmd}`}</span>
+                </button>
                 <a class="dom-btn dom-btn-ghost" href="${URLS.github}" target="_blank" rel="noopener">${c.ctaGithub}</a>
-                <a class="dom-btn dom-btn-ghost" href="${URLS.npm}" target="_blank" rel="noopener">${c.ctaNpm}</a>
               </div>
             </div>
           </section>
@@ -104,8 +95,14 @@ export function mountDomWholeSite(
             <span class="dom-foot-status">${c.domFootNote}</span>
           </div>
           <nav class="dom-foot-links" aria-label="Quick links">
-            <a href="${URLS.demoOrig}" target="_blank" rel="noopener">${c.linkOrig}</a>
-            <a href="${URLS.demoVert}" target="_blank" rel="noopener">${c.linkVert}</a>
+            <a href="${URLS.demoOrig}" target="_blank" rel="noopener">
+              <span class="label-full">${c.linkOrig}</span>
+              <span class="label-short">${c.linkOrigShort}</span>
+            </a>
+            <a href="${URLS.demoVert}" target="_blank" rel="noopener">
+              <span class="label-full">${c.linkVert}</span>
+              <span class="label-short">${c.linkVertShort}</span>
+            </a>
             <a class="dom-link-docs" href="${URLS.docs}" target="_blank" rel="noopener">${c.linkDocs}</a>
           </nav>
         </footer>
@@ -125,18 +122,18 @@ export function mountDomWholeSite(
     container.querySelector('#dom-btn-install')?.addEventListener('click', () => {
       navigator.clipboard?.writeText(MINIMAL_COPY[lang].installCmd);
       copied = true;
-      const stateEl = container.querySelector('.dom-copy-state');
-      if (stateEl) {
-        stateEl.textContent = MINIMAL_COPY[lang].copied;
-        stateEl.classList.add('is-copied');
+      const el = container.querySelector('.dom-copy-label');
+      if (el) {
+        el.textContent = MINIMAL_COPY[lang].copied;
+        el.classList.add('is-copied');
       }
       if (copyTimer) clearTimeout(copyTimer);
       copyTimer = window.setTimeout(() => {
         copied = false;
-        const el = container.querySelector('.dom-copy-state');
-        if (el) {
-          el.textContent = MINIMAL_COPY[lang].copy;
-          el.classList.remove('is-copied');
+        const label = container.querySelector('.dom-copy-label');
+        if (label) {
+          label.textContent = `$ ${MINIMAL_COPY[lang].installCmd}`;
+          label.classList.remove('is-copied');
         }
       }, 1500);
     });
