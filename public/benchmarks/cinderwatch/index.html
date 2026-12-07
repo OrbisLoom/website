@@ -48,6 +48,24 @@
     background: var(--nav-bg); border-bottom: 1px solid var(--border);
     padding: 10px 16px; display: flex; align-items: center; gap: 10px;
   }
+  .topbar-right {
+    display: flex; align-items: center; gap: 7px; flex: 0 0 auto;
+  }
+  @media (max-width: 720px) {
+    .topbar { flex-wrap: wrap; row-gap: 8px; padding: 9px 12px; }
+    .brand-back { order: 1; font-size: 12.5px; padding: 5px 9px 5px 6px; }
+    .topbar-right { order: 2; margin-left: auto; gap: 6px; }
+    .nav-scroll { order: 3; flex: 0 0 100%; width: 100%; padding-top: 2px; }
+    .play-pill { padding: 6px 9px; font-size: 11.5px; }
+    .theme-btn { padding: 6px 9px; font-size: 11.5px; }
+    .nav-pill { padding: 5px 10px; font-size: 12px; }
+    .hero { padding: 18px 16px; border-radius: 16px; }
+    .hero h1 { font-size: 21px; }
+    .duel-panel { padding: 16px 14px; border-radius: 16px; }
+    .duel-btn { min-height: 40px; padding: 8px 13px; }
+    .cmp-handle { width: 42px; height: 42px; font-size: 16px; }
+    section { scroll-margin-top: 98px; }
+  }
   .brand-back {
     flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px;
     padding: 5px 11px 5px 7px; border-radius: 10px; border: 1px solid var(--border);
@@ -275,9 +293,11 @@
     <a class="nav-pill" href="#vsync">120Hz/GC</a>
     <a class="nav-pill" href="#takeaway">取舍总结</a>
   </div>
-  <a class="play-pill alt" id="playOrigLink" href="/demos/cinderwatch-original/#fps=1" target="_blank" rel="noopener">▶ 原版</a>
-  <a class="play-pill" id="playVertLink" href="/demos/cinderwatch-vertecs/#fps=1" target="_blank" rel="noopener">▶ Vertecs 版</a>
-  <button class="theme-btn" id="themeBtn" type="button">☀/☾</button>
+  <div class="topbar-right">
+    <a class="play-pill alt" id="playOrigLink" href="/demos/cinderwatch-original/#fps=1" target="_blank" rel="noopener">▶ 原版</a>
+    <a class="play-pill" id="playVertLink" href="/demos/cinderwatch-vertecs/#fps=1" target="_blank" rel="noopener">▶ Vertecs</a>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="切换明暗主题">☀/☾</button>
+  </div>
 </div>
 
 <div class="wrap">
