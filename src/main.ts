@@ -390,9 +390,17 @@ function renderApp(): void {
                   <h3>${c.benchmarks.cinderTitle}</h3>
                   <p>${c.benchmarks.cinderSubtitle}</p>
                 </div>
-                <a href="/benchmarks/cinderwatch/" target="_blank" rel="noopener" class="btn btn-primary">
-                  ${c.benchmarks.cinderCta}
-                </a>
+                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                  <a href="/demos/cinderwatch-original/#fps=1" target="_blank" rel="noopener" class="btn btn-secondary">
+                    ${lang === 'zh' ? '▶ 试玩原版' : '▶ Play Original'} ↗
+                  </a>
+                  <a href="/demos/cinderwatch-vertecs/#fps=1" target="_blank" rel="noopener" class="btn btn-secondary">
+                    ${lang === 'zh' ? '▶ 试玩 Vertecs 版' : '▶ Play Vertecs'} ↗
+                  </a>
+                  <a href="/benchmarks/cinderwatch/" target="_blank" rel="noopener" class="btn btn-primary">
+                    ${c.benchmarks.cinderCta}
+                  </a>
+                </div>
               </div>
               <div class="bench-cards">
                 ${c.benchmarks.cinderCards

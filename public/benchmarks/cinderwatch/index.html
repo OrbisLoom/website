@@ -3,78 +3,160 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Cinderwatch × Vertecs 多系统重构与同后端三阶段评测报告</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<title>Cinderwatch × Vertecs — 同后端三阶段重构评测报告 | OrbisLoom</title>
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('orbisloom.theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  })();
+</script>
 <style>
   :root {
-    --bg: #f8fafc; --card: #ffffff; --fg: #0f172a; --muted: #64748b; --border: #e2e8f0;
-    --accent: #0284c7; --accent-soft: rgba(2,132,199,.10); --green: #059669; --green-soft: rgba(5,150,105,.12);
+    --bg: #f8fafc; --card: rgba(255,255,255,.86); --card-solid: #ffffff; --fg: #0f172a; --muted: #475569; --border: rgba(15,23,42,.11);
+    --accent: #0284c7; --accent-2: #4f46e5; --accent-soft: rgba(2,132,199,.10); --grad: linear-gradient(125deg, #0284c7 0%, #2563eb 52%, #4f46e5 100%);
+    --green: #059669; --green-soft: rgba(5,150,105,.12);
     --orange: #ea580c; --orange-soft: rgba(234,88,12,.12); --red: #dc2626;
-    --row-hi: rgba(2,132,199,.07); --nav-bg: rgba(255,255,255,.90);
+    --row-hi: rgba(2,132,199,.07); --nav-bg: rgba(255,255,255,.86); --grid-line: rgba(15,23,42,.045);
+    --shadow: 0 18px 40px -24px rgba(15,23,42,.16);
   }
   :root[data-theme="dark"] {
-    --bg: #0b1120; --card: #111827; --fg: #f1f5f9; --muted: #94a3b8; --border: #1e293b;
-    --accent: #38bdf8; --accent-soft: rgba(56,189,248,.13); --green: #34d399; --green-soft: rgba(52,211,153,.14);
+    --bg: #070b14; --card: rgba(15,23,42,.76); --card-solid: #0f172a; --fg: #f8fafc; --muted: #94a3b8; --border: rgba(148,163,184,.16);
+    --accent: #38bdf8; --accent-2: #6366f1; --accent-soft: rgba(56,189,248,.13); --grad: linear-gradient(125deg, #38bdf8 0%, #5496f7 52%, #6366f1 100%);
+    --green: #34d399; --green-soft: rgba(52,211,153,.14);
     --orange: #fb923c; --orange-soft: rgba(251,146,60,.14); --red: #f87171;
-    --row-hi: rgba(56,189,248,.08); --nav-bg: rgba(17,24,39,.92);
+    --row-hi: rgba(56,189,248,.08); --nav-bg: rgba(11,17,32,.84); --grid-line: rgba(148,163,184,.055);
+    --shadow: 0 20px 48px -22px rgba(2,6,23,.72);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html { scroll-behavior: smooth; }
   body {
-    margin: 0; background: var(--bg); color: var(--fg);
-    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-    padding-bottom: env(safe-area-inset-bottom, 28px);
+    margin: 0; background-color: var(--bg); color: var(--fg);
+    background-image:
+      radial-gradient(circle at 80% 8%, rgba(56,189,248,.12), transparent 40%),
+      radial-gradient(circle at 12% 72%, rgba(99,102,241,.10), transparent 44%),
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: auto, auto, 56px 56px, 56px 56px;
+    font: 14px/1.65 "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    padding-bottom: env(safe-area-inset-bottom, 32px);
   }
   .topbar {
-    position: sticky; top: 0; z-index: 40; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 40; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
     background: var(--nav-bg); border-bottom: 1px solid var(--border);
-    padding: 8px 12px; display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px; display: flex; align-items: center; gap: 10px;
   }
+  .brand-back {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 11px 5px 7px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--fg); text-decoration: none; font-weight: 700; font-size: 13px;
+  }
+  .brand-back:hover { border-color: var(--accent); }
+  .brand-back img { width: 20px; height: 20px; display: block; border-radius: 5px; }
   .nav-scroll { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; }
   .nav-scroll::-webkit-scrollbar { display: none; }
   .nav-pill {
-    flex: 0 0 auto; padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
     color: var(--muted); text-decoration: none; border: 1px solid var(--border); background: var(--card);
-    white-space: nowrap;
+    white-space: nowrap; transition: all .16s ease;
   }
-  .nav-pill:hover, .nav-pill.active { color: #0b1120; background: var(--accent); border-color: var(--accent); }
+  .nav-pill:hover, .nav-pill.active { color: #fff; background: var(--grad); border-color: transparent; }
   .play-pill {
-    flex: 0 0 auto; padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    color: #06281e; background: var(--green); text-decoration: none; white-space: nowrap;
+    flex: 0 0 auto; padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
+    color: #fff; background: var(--grad); text-decoration: none; white-space: nowrap;
+    box-shadow: 0 6px 18px -6px rgba(56,189,248,.55);
+  }
+  .play-pill.alt {
+    background: var(--orange-soft); color: var(--orange); border: 1px solid rgba(251,146,60,.35); box-shadow: none;
   }
   .theme-btn {
     flex: 0 0 auto; border: 1px solid var(--border); background: var(--card); color: var(--fg);
-    border-radius: 999px; padding: 6px 10px; font-size: 12px; cursor: pointer;
+    border-radius: 9px; padding: 6px 10px; font-size: 12px; cursor: pointer;
   }
-  .wrap { max-width: 1020px; margin: 0 auto; padding: 14px 12px 56px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 68px; }
   .hero {
-    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-    padding: 16px; margin-bottom: 16px;
+    background: var(--card); backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: 20px;
+    padding: 24px; margin-bottom: 20px; box-shadow: var(--shadow); position: relative; overflow: hidden;
   }
-  .hero h1 { margin: 0 0 6px; font-size: 20px; line-height: 1.3; }
-  .hero .meta { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
-  .badge-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .hero::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 92% 0%, rgba(56,189,248,.16), transparent 45%);
+  }
+  .hero h1 {
+    margin: 0 0 8px; font-size: 24px; line-height: 1.24; letter-spacing: -0.025em;
+    background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero .meta { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+  .badge-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
   .badge {
-    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px;
-    border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+    display: inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 10px;
+    border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+    border: 1px solid rgba(56,189,248,.22);
   }
-  .badge.g { background: var(--green-soft); color: var(--green); }
-  .badge.o { background: var(--orange-soft); color: var(--orange); }
+  .badge.g { background: var(--green-soft); color: var(--green); border-color: rgba(52,211,153,.24); }
+  .badge.o { background: var(--orange-soft); color: var(--orange); border-color: rgba(251,146,60,.24); }
   .callout {
-    background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 8px;
-    padding: 10px 12px; font-size: 12.5px; line-height: 1.65; margin-top: 10px;
+    background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 10px;
+    padding: 12px 14px; font-size: 13px; line-height: 1.65; margin-top: 12px;
   }
   .callout.green { background: var(--green-soft); border-left-color: var(--green); }
-  .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 14px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 16px; }
   @media (min-width: 720px) {
-    .kpi-grid { grid-template-columns: repeat(4, 1fr); gap: 10px; }
-    .wrap { padding: 22px 18px 68px; }
-    .hero h1 { font-size: 24px; }
+    .kpi-grid { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .wrap { padding: 28px 22px 76px; }
+    .hero { padding: 30px; }
+    .hero h1 { font-size: 30px; }
   }
-  .kpi { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px; }
-  .kpi .k { font-size: 11.5px; color: var(--muted); }
-  .kpi .v { font-size: 19px; font-weight: 800; color: var(--green); margin: 2px 0; font-variant-numeric: tabular-nums; }
-  .kpi .v.blue { color: var(--accent); }
-  .kpi .d { font-size: 11px; color: var(--muted); line-height: 1.4; }
+  .kpi {
+    background: var(--card-solid); border: 1px solid var(--border); border-radius: 14px; padding: 14px 15px;
+    transition: border-color .18s ease, transform .18s ease;
+  }
+  .kpi:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .kpi .k { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .kpi .v { font-size: 23px; font-weight: 800; color: var(--green); margin: 4px 0; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .kpi .v.blue { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .kpi .d { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
+  /* Live Dual Playable Comparison Arena */
+  .duel-panel {
+    margin-top: 20px; background: var(--card); backdrop-filter: blur(16px);
+    border: 1px solid rgba(56,189,248,.32); border-radius: 18px; padding: 20px; box-shadow: var(--shadow);
+  }
+  .duel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .duel-head h2 { margin: 0 0 3px; font-size: 18px; }
+  .duel-head p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .duel-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 720px) { .duel-grid { grid-template-columns: 1fr 1fr; } }
+  .duel-card {
+    background: var(--card-solid); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+  }
+  .duel-card.vert { border-color: rgba(56,189,248,.4); }
+  .duel-card h3 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .duel-card p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+  .duel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .duel-btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px;
+    font-size: 12.5px; font-weight: 700; text-decoration: none; cursor: pointer; border: 1px solid var(--border);
+    background: var(--card); color: var(--fg); transition: transform .15s ease, border-color .15s ease;
+  }
+  .duel-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+  .duel-btn.primary { background: var(--grad); color: #fff; border-color: transparent; }
+  .duel-btn.orig { background: var(--orange-soft); color: var(--orange); border-color: rgba(251,146,60,.4); }
+  .live-stage-wrap {
+    margin-top: 14px; border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
+    background: #020308; display: none;
+  }
+  .live-stage-wrap.open { display: block; }
+  .live-stage-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 14px; background: rgba(15,23,42,.92); border-bottom: 1px solid rgba(148,163,184,.18);
+    color: #e2e8f0; font-size: 12.5px;
+  }
+  .live-stage-frame { width: 100%; height: 540px; border: 0; display: block; background: #020308; }
+  @media (max-width: 640px) { .live-stage-frame { height: 420px; } }
 
   section { margin-top: 28px; scroll-margin-top: 58px; }
   section h2 { font-size: 18px; margin: 0 0 4px; }
@@ -180,7 +262,12 @@
 <body>
 
 <div class="topbar">
+  <a class="brand-back" href="/" title="返回 OrbisLoom 官网">
+    <img src="/favicon.svg" alt="OrbisLoom" />
+    <span>OrbisLoom</span>
+  </a>
   <div class="nav-scroll">
+    <a class="nav-pill" href="#live-play">实机试玩</a>
     <a class="nav-pill" href="#visual">画质对照</a>
     <a class="nav-pill" href="#arch">架构解剖</a>
     <a class="nav-pill" href="#stage12">加载/编译</a>
@@ -188,8 +275,9 @@
     <a class="nav-pill" href="#vsync">120Hz/GC</a>
     <a class="nav-pill" href="#takeaway">取舍总结</a>
   </div>
-  <a class="play-pill" id="playLink" href="#" target="_blank">▶ 在线试玩</a>
-  <button class="theme-btn" id="themeBtn" type="button">☀/🌙</button>
+  <a class="play-pill alt" id="playOrigLink" href="/demos/cinderwatch-original/#fps=1" target="_blank" rel="noopener">▶ 原版</a>
+  <a class="play-pill" id="playVertLink" href="/demos/cinderwatch-vertecs/#fps=1" target="_blank" rel="noopener">▶ Vertecs 版</a>
+  <button class="theme-btn" id="themeBtn" type="button">☀/☾</button>
 </div>
 
 <div class="wrap">
@@ -227,6 +315,50 @@
         <div class="v blue">-7.7%</div>
         <div class="d">269.3 vs 291.9 kB gzip · 329× 纯 Node 跑测</div>
       </div>
+    </div>
+  </div>
+
+  <!-- 0. Live Playable Side-by-Side Static HTML Experience -->
+  <div class="duel-panel" id="live-play">
+    <div class="duel-head">
+      <div>
+        <h2>实机在线体验：两套同后端静态 HTML 直接对比</h2>
+        <p>两套构建均部署为纯静态 HTML，内置实时 FPS / Draw Calls 仪表（<code>#fps=1</code>），可全屏新窗口打开或在下方嵌入式试玩台一键切换。</p>
+      </div>
+    </div>
+    <div class="duel-grid">
+      <div class="duel-card">
+        <div>
+          <h3><span class="tag tag-orig">Original 原版</span> Cinderwatch 单文件原版</h3>
+          <p><code>kevintngo/cinderwatch</code> 原始构建：19 份全局脚本 + 83 个独立 InstancedMesh + 52 个世界 Mesh，解压后 1,090 kB，Wave 5 Boss 战 225–316 Draw Calls。</p>
+        </div>
+        <div class="duel-actions">
+          <a class="duel-btn orig" href="/demos/cinderwatch-original/#fps=1" target="_blank" rel="noopener">新窗口体验原版 ↗</a>
+          <button class="duel-btn" type="button" data-embed-demo="original">在页内加载原版</button>
+        </div>
+      </div>
+      <div class="duel-card vert">
+        <div>
+          <h3><span class="tag tag-vert">Vertecs 重构版</span> @orbisloom/vertecs × BatchedMesh</h3>
+          <p>锁定同版 <code>three@0.170.0</code> 后端：无头确定性 ECS + CommandBus + 24 通道 EventBus + 5 个硬件 BatchedMesh 合批池，解压后 880 kB（-19.3%），Boss 战仅 42 DC（-81.4%）。</p>
+        </div>
+        <div class="duel-actions">
+          <a class="duel-btn primary" href="/demos/cinderwatch-vertecs/#fps=1" target="_blank" rel="noopener">新窗口体验 Vertecs 版 ↗</a>
+          <button class="duel-btn" type="button" data-embed-demo="vertecs">在页内加载 Vertecs 版</button>
+        </div>
+      </div>
+    </div>
+    <div class="live-stage-wrap" id="liveStageWrap">
+      <div class="live-stage-bar">
+        <strong id="liveStageTitle">正在运行</strong>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="duel-btn orig" type="button" data-embed-demo="original" style="padding:4px 10px">切到原版</button>
+          <button class="duel-btn primary" type="button" data-embed-demo="vertecs" style="padding:4px 10px">切到 Vertecs 版</button>
+          <a id="liveStagePop" class="duel-btn" href="#" target="_blank" rel="noopener" style="padding:4px 10px">全屏打开 ↗</a>
+          <button id="liveStageClose" class="duel-btn" type="button" style="padding:4px 10px">关闭释放 GPU ✕</button>
+        </div>
+      </div>
+      <iframe id="liveStageFrame" class="live-stage-frame" title="Cinderwatch Live Playable Demo"></iframe>
     </div>
   </div>
 
@@ -697,18 +829,37 @@
 </div>
 
 <script>
-  // Dynamic playable link matching current hostname (:5198); hide when opened offline via file://
-  const playLink = document.getElementById('playLink');
-  if (location.protocol === 'file:') {
-    playLink.style.display = 'none';
-  } else {
-    playLink.href = location.protocol + '//' + (location.hostname || '127.0.0.1') + ':5198/#fps=1';
-  }
-
-  // Theme toggle
+  // Theme toggle (synced with orbisloom.com)
   const root = document.documentElement;
   document.getElementById('themeBtn').addEventListener('click', () => {
-    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { localStorage.setItem('orbisloom.theme', next); } catch (e) {}
+  });
+
+  // Embedded Live Dual-Demo Switcher
+  const DEMO_URLS = {
+    original: { url: '/demos/cinderwatch-original/#fps=1', title: 'Cinderwatch 原版 (three@0.170.0 · 19 全局脚本)' },
+    vertecs:  { url: '/demos/cinderwatch-vertecs/#fps=1',  title: 'Cinderwatch × Vertecs 重构版 (three@0.170.0 · ECS + BatchedMesh)' },
+  };
+  const liveWrap = document.getElementById('liveStageWrap');
+  const liveFrame = document.getElementById('liveStageFrame');
+  const liveTitle = document.getElementById('liveStageTitle');
+  const livePop = document.getElementById('liveStagePop');
+  document.querySelectorAll('[data-embed-demo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cfg = DEMO_URLS[btn.dataset.embedDemo];
+      if (!cfg) return;
+      liveTitle.textContent = '实时运行中：' + cfg.title;
+      livePop.href = cfg.url;
+      liveFrame.src = cfg.url;
+      liveWrap.classList.add('open');
+      liveWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  });
+  document.getElementById('liveStageClose')?.addEventListener('click', () => {
+    liveFrame.src = 'about:blank';
+    liveWrap.classList.remove('open');
   });
 
   // Interactive Compare Slider
