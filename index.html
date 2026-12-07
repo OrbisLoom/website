@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OrbisLoom — Vertecs 3D ECS Engine &amp; AI-Native World Tooling</title>
+    <meta
+      name="description"
+      content="OrbisLoom builds Vertecs (@orbisloom/vertecs): a headless-first, AI-friendly TypeScript 3D ECS engine with deterministic simulation, slot-based hot-swap, BatchedMesh WebGL2/WebGPU rendering, and tree-shakeable opt-in kits."
+    />
+    <meta name="theme-color" content="#070B14" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/brand/orbisloom-icon-dark-512.png" />
+
+    <!-- Open Graph / Social -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://orbisloom.com/" />
+    <meta property="og:title" content="OrbisLoom — Weave Deterministic Worlds" />
+    <meta
+      property="og:description"
+      content="Home of Vertecs (@orbisloom/vertecs v0.2.0): Headless-first TypeScript 3D ECS engine with CommandBus, zero-downtime slot hot-swap, and BatchedMesh WebGL2/WebGPU rendering."
+    />
+    <meta property="og:image" content="https://orbisloom.com/brand/orbisloom-wordmark-dark.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="OrbisLoom — Vertecs 3D ECS Engine" />
+    <meta
+      name="twitter:description"
+      content="Headless-first TypeScript 3D ECS engine built for deterministic simulation, AI agents, and hardware-aligned 3D batching."
+    />
+    <meta name="twitter:image" content="https://orbisloom.com/brand/orbisloom-wordmark-dark.png" />
+
+    <!-- Prevent theme flash before JS hydration -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('orbisloom.theme');
+          if (t === 'light' || t === 'dark') {
+            document.documentElement.dataset.theme = t;
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            document.documentElement.dataset.theme = 'light';
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
