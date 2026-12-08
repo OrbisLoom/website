@@ -430,7 +430,7 @@ export class ObsidianAstrolabePlugin implements ScenePlugin {
       this.coreGroup.rotation.y = t * 0.16;
     }
     if (this.carriage) {
-      this.carriageAngle += frame.dt * (0.42 + pulse * 0.75);
+      this.carriageAngle += frame.dtSec * (0.42 + pulse * 0.75);
       this.carriage.rotation.y = this.carriageAngle;
     }
     if (this.midGimbal) {
@@ -906,7 +906,7 @@ export class PorcelainGlassPlugin implements ScenePlugin {
       this.bgMat.uniforms.uPulse.value = pulse;
     }
     if (this.innerHelix) {
-      this.helixAngle += frame.dt * (0.24 + pulse * 0.55);
+      this.helixAngle += frame.dtSec * (0.24 + pulse * 0.55);
       this.innerHelix.rotation.y = this.helixAngle;
       this.innerHelix.rotation.x = Math.sin(t * 0.35) * 0.18;
     }
