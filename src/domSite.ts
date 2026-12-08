@@ -25,7 +25,7 @@ const BRAND_SVG = `
 
 /**
  * Pure DOM Architectural Gallery Fallback (zero WebGL / zero Three.js).
- * 1:1 visual parity with `vertecsSite.ts` across all 3 gallery art directions & viewports.
+ * 1:1 visual parity with `vertecsSite.ts` including the responsive Technical Specs sheet.
  */
 export function mountDomWholeSite(
   container: HTMLElement,
@@ -34,6 +34,7 @@ export function mountDomWholeSite(
 ): DomSiteHandle {
   let lang: Lang = initial.lang;
   let style: ArtStyle = initial.style;
+  let specsOpen = false;
   let copied = false;
   let copyTimer: number | null = null;
   let disposeCanvas: (() => void) | null = null;
@@ -63,6 +64,43 @@ export function mountDomWholeSite(
           </button>`,
           )
           .join('')}
+      </div>
+    `;
+  };
+
+  const specsModalHtml = () => {
+    if (!specsOpen) return '';
+    const c = MINIMAL_COPY[lang];
+    return `
+      <div id="dom-specs-scrim" class="gal-scrim" role="dialog" aria-modal="true" aria-label="Technical Specifications">
+        <div class="gal-drawer" id="dom-specs-card">
+          <div class="gal-drawer-head">
+            <div class="gal-drawer-titles">
+              <div class="gal-drawer-title">${c.specsHeader}</div>
+              <div class="gal-drawer-sub">${c.specsSub}</div>
+            </div>
+            <button id="dom-btn-specs-close" class="gal-ctrl" type="button">${c.specsClose}</button>
+          </div>
+          <div class="gal-drawer-grid">
+            ${c.specsTiles
+              .map(
+                (t) => `
+              <article class="gal-tile">
+                <div class="gal-tile-top">
+                  <span class="gal-tile-idx">${t.index}</span>
+                  <span class="gal-tile-metric">${t.metric}</span>
+                </div>
+                <h3>${t.title}</h3>
+                <p>${t.desc}</p>
+              </article>`,
+              )
+              .join('')}
+          </div>
+          <div class="gal-drawer-actions">
+            <a class="gal-btn gal-btn-solid" href="${URLS.benchmarks}" target="_blank" rel="noopener">${c.ctaBench}</a>
+            <a class="gal-btn gal-btn-ghost" href="${URLS.docs}" target="_blank" rel="noopener">${c.linkDocs}  ↗</a>
+          </div>
+        </div>
       </div>
     `;
   };
@@ -130,8 +168,9 @@ export function mountDomWholeSite(
             </div>
 
             <div class="gal-meta-row">
-              <span class="gal-mobile-tag">${c.domFootNote}  ·  VERTECS 0.2</span>
+              <span class="gal-mobile-tag">${c.domFootNote}  ·  VERTECS 0.3</span>
               <nav class="gal-links" aria-label="Quick links">
+                <button id="dom-btn-specs" class="gal-link-btn" type="button">${c.linkSpecs}</button>
                 <a href="${URLS.demoOrig}" target="_blank" rel="noopener">
                   <span class="label-full">${c.linkOrig}</span>
                   <span class="label-short">${c.linkOrigShort}</span>
@@ -145,6 +184,8 @@ export function mountDomWholeSite(
             </div>
           </div>
         </footer>
+
+        ${specsModalHtml()}
       </div>
     `;
 
@@ -164,6 +205,20 @@ export function mountDomWholeSite(
       if (callbacks.webglAvailable) callbacks.onSwitchToVertecs();
     });
     container.querySelector('#dom-btn-lang')?.addEventListener('click', () => callbacks.onToggleLang());
+    container.querySelector('#dom-btn-specs')?.addEventListener('click', () => {
+      specsOpen = true;
+      render();
+    });
+    container.querySelector('#dom-btn-specs-close')?.addEventListener('click', () => {
+      specsOpen = false;
+      render();
+    });
+    container.querySelector('#dom-specs-scrim')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) {
+        specsOpen = false;
+        render();
+      }
+    });
     container.querySelector('#dom-btn-install')?.addEventListener('click', () => {
       navigator.clipboard?.writeText(MINIMAL_COPY[lang].installCmd);
       copied = true;
@@ -184,6 +239,14 @@ export function mountDomWholeSite(
     });
   };
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && specsOpen) {
+      specsOpen = false;
+      render();
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+
   render();
 
   return {
@@ -194,6 +257,7 @@ export function mountDomWholeSite(
     },
     dispose() {
       disposed = true;
+      window.removeEventListener('keydown', onKeyDown);
       if (copyTimer) clearTimeout(copyTimer);
       disposeCanvas?.();
       disposeCanvas = null;

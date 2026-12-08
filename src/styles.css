@@ -377,14 +377,156 @@ body {
   font-size: 12px;
 }
 
-.gal-links a {
+.gal-links a,
+.gal-link-btn {
   color: var(--text-subtle);
   text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
   transition: color 0.15s ease;
 }
 
-.gal-links a:hover {
+.gal-links a:hover,
+.gal-link-btn:hover {
   color: var(--text);
+}
+
+/* ── Technical Specs Architectural Drawer (1:1 parity with Vertecs 0.3 Route A UI) ── */
+.gal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 5, 9, 0.68);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-theme='light'] .gal-scrim {
+  background: rgba(244, 245, 247, 0.74);
+}
+
+.gal-drawer {
+  width: 92%;
+  max-width: 700px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: rgba(11, 13, 20, 0.94);
+  box-shadow: 0 28px 64px -24px rgba(0, 0, 0, 0.65);
+}
+
+html[data-theme='light'] .gal-drawer {
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 28px 64px -24px rgba(15, 23, 42, 0.18);
+}
+
+.gal-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gal-drawer-titles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gal-drawer-title {
+  font: 500 13px/1.2 var(--font-sans);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gal-drawer-sub {
+  font: 400 11px/1.3 var(--font-mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gal-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  max-height: min(360px, 54dvh);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.gal-tile {
+  padding: 13px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gal-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font: 500 11px/1 var(--font-mono);
+}
+
+.gal-tile-idx {
+  color: var(--text-muted);
+}
+
+.gal-tile-metric {
+  color: #7dd3fc;
+}
+
+html[data-theme='light'] .gal-tile-metric {
+  color: #0284c7;
+}
+
+.gal-tile h3 {
+  margin: 0;
+  font: 500 14px/1.25 var(--font-sans);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gal-tile p {
+  margin: 0;
+  font: 400 12px/1.45 var(--font-sans);
+  color: var(--text-subtle);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.gal-drawer-actions {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 9px;
+}
+
+.gal-drawer-actions .gal-btn {
+  height: 40px;
+  width: 100%;
 }
 
 .label-short {

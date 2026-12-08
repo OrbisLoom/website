@@ -7,10 +7,10 @@ import {
   createUIHost,
   mountUI,
   Texture2D,
+  Theme,
   type MountedUI,
+  type UINodeDef,
 } from '@orbisloom/vertecs';
-import { Theme } from '@orbisloom/vertecs/ui/Theme';
-import type { UINodeDef } from '@orbisloom/vertecs/ui/UIDef';
 import {
   MINIMAL_COPY,
   URLS,
@@ -49,13 +49,10 @@ function canvasToTexture2D(canvas: HTMLCanvasElement, logicalW: number, logicalH
   return new Texture2D(tex, logicalW, logicalH);
 }
 
-/**
- * Mathematically exact hairline capsule texture at 2× Retina DPI.
- * Monochrome architectural luxury palette (pure white/obsidian solid CTAs + 1px hairlines).
- */
-function makeCapsuleTexture(opts: {
+function makeRoundedBoxTexture(opts: {
   logicalW: number;
   logicalH: number;
+  radius: number;
   fill: string;
   stroke?: string;
   strokeWidth?: number;
@@ -74,7 +71,7 @@ function makeCapsuleTexture(opts: {
   const pad = Math.max(0.75, sw * 0.5 + 0.5);
   const rw = w - pad * 2;
   const rh = h - pad * 2;
-  const r = rh * 0.5;
+  const r = Math.min(opts.radius, rw * 0.5, rh * 0.5);
 
   ctx.beginPath();
   ctx.roundRect(pad, pad, rw, rh, r);
@@ -86,11 +83,11 @@ function makeCapsuleTexture(opts: {
     ctx.beginPath();
     ctx.roundRect(pad + 0.5, pad + 0.5, rw - 1, rh - 1, Math.max(1, r - 0.5));
     ctx.clip();
-    const sg = ctx.createLinearGradient(0, pad, 0, pad + rh * 0.42);
+    const sg = ctx.createLinearGradient(0, pad, 0, pad + rh * 0.36);
     sg.addColorStop(0, opts.topSheen);
     sg.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sg;
-    ctx.fillRect(pad, pad, rw, rh * 0.42);
+    ctx.fillRect(pad, pad, rw, rh * 0.36);
     ctx.restore();
   }
 
@@ -105,10 +102,17 @@ function makeCapsuleTexture(opts: {
   return canvasToTexture2D(c, w, h);
 }
 
-/**
- * Clean architectural brand lockup: geometric tilted orbital icon + spaced medium-weight `OrbisLoom`.
- * Zero tangled line slicing through letters; 100% identical to DOM `.dom-brand`.
- */
+function makeCapsuleTexture(opts: {
+  logicalW: number;
+  logicalH: number;
+  fill: string;
+  stroke?: string;
+  strokeWidth?: number;
+  topSheen?: string;
+}): Texture2D {
+  return makeRoundedBoxTexture({ ...opts, radius: opts.logicalH * 0.5 });
+}
+
 function makeBrandLockupTexture(isLight: boolean): { tex: Texture2D; width: number; height: number } {
   const logicalW = 136;
   const logicalH = 30;
@@ -122,7 +126,6 @@ function makeBrandLockupTexture(isLight: boolean): { tex: Texture2D; width: numb
   const ink = isLight ? '#0B0C0F' : '#F4F5F7';
   const muted = isLight ? 'rgba(11,12,15,0.45)' : 'rgba(244,245,247,0.5)';
 
-  // Minimal precision geometric S-3 emblem
   ctx.save();
   ctx.translate(14, 15);
   ctx.strokeStyle = ink;
@@ -138,14 +141,12 @@ function makeBrandLockupTexture(isLight: boolean): { tex: Texture2D; width: numb
   ctx.ellipse(0, 0, 12.2, 4.1, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Quantum Tick dot
   ctx.fillStyle = ink;
   ctx.beginPath();
   ctx.arc(11.4, -1.2, 1.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // Clean medium-weight Swiss wordmark
   ctx.font = `500 15.5px ${SANS_STACK}`;
   ctx.fillStyle = ink;
   ctx.textBaseline = 'middle';
@@ -154,9 +155,6 @@ function makeBrandLockupTexture(isLight: boolean): { tex: Texture2D; width: numb
   return { tex: canvasToTexture2D(c, logicalW, logicalH), width: logicalW, height: logicalH };
 }
 
-/**
- * Refined editorial medium-weight headline (`500` weight, tight tracking, never chunky or shouty).
- */
 function makeHeadlineTexture(
   text: string,
   fontSize: number,
@@ -204,6 +202,7 @@ function createGalleryUITheme(isLight: boolean): Theme {
           'ink-muted': 0x525866,
           'ink-subtle': 0x6b7280,
           'ink-ok': 0x059669,
+          'ink-accent': 0x0284c7,
         }
       : {
           'ink-primary': 0xf4f5f7,
@@ -211,9 +210,11 @@ function createGalleryUITheme(isLight: boolean): Theme {
           'ink-muted': 0x9ca3af,
           'ink-subtle': 0x6b7280,
           'ink-ok': 0x34d399,
+          'ink-accent': 0x7dd3fc,
         },
     fonts: {
       btn: { fontId: 'main', size: 13 },
+      tileTitle: { fontId: 'main', size: 14 },
       mono: { fontId: 'main', size: 12 },
       monoMobile: { fontId: 'main', size: 11 },
       small: { fontId: 'main', size: 12 },
@@ -222,12 +223,13 @@ function createGalleryUITheme(isLight: boolean): Theme {
     spacing: { xs: 4, sm: 8, md: 14, lg: 20, xl: 28 },
     styleBoxes: {
       'box-clear': { textureKey: 'ol:clear', nineSlice: { top: 1, right: 1, bottom: 1, left: 1 } },
-      // 42px architectural CTA capsules
+      'box-scrim': { textureKey: isLight ? 'ol:scrim-light' : 'ol:scrim-dark', nineSlice: { top: 2, right: 2, bottom: 2, left: 2 } },
+      'box-drawer': { textureKey: isLight ? 'ol:drawer-light' : 'ol:drawer-dark', nineSlice: { top: 22, right: 22, bottom: 22, left: 22 } },
+      'box-tile': { textureKey: isLight ? 'ol:tile-light' : 'ol:tile-dark', nineSlice: { top: 14, right: 14, bottom: 14, left: 14 } },
       'box-solid': { textureKey: isLight ? 'ol:solid-light' : 'ol:solid-dark', nineSlice: { top: 21, right: 21, bottom: 21, left: 21 } },
       'box-solid-hover': { textureKey: isLight ? 'ol:solid-hover-light' : 'ol:solid-hover-dark', nineSlice: { top: 21, right: 21, bottom: 21, left: 21 } },
       'box-ghost': { textureKey: isLight ? 'ol:ghost-light' : 'ol:ghost-dark', nineSlice: { top: 21, right: 21, bottom: 21, left: 21 } },
       'box-ghost-hover': { textureKey: isLight ? 'ol:ghost-hover-light' : 'ol:ghost-hover-dark', nineSlice: { top: 21, right: 21, bottom: 21, left: 21 } },
-      // 34px hairline top/segment controls
       'box-chip': { textureKey: isLight ? 'ol:chip-light' : 'ol:chip-dark', nineSlice: { top: 17, right: 17, bottom: 17, left: 17 } },
       'box-chip-hover': { textureKey: isLight ? 'ol:chip-hover-light' : 'ol:chip-hover-dark', nineSlice: { top: 17, right: 17, bottom: 17, left: 17 } },
       'box-seg-active': { textureKey: isLight ? 'ol:seg-active-light' : 'ol:seg-active-dark', nineSlice: { top: 15, right: 15, bottom: 15, left: 15 } },
@@ -236,10 +238,12 @@ function createGalleryUITheme(isLight: boolean): Theme {
   });
 
   t.registerTheme('text', 'default', { font: 'btn', color: 'ink-primary' });
+  t.registerTheme('text', 'tileTitle', { font: 'tileTitle', color: 'ink-primary' });
   t.registerTheme('text', 'mono', { font: 'mono', color: 'ink-primary' });
   t.registerTheme('text', 'monoMobile', { font: 'monoMobile', color: 'ink-primary' });
   t.registerTheme('text', 'subtle', { font: 'small', color: 'ink-subtle' });
   t.registerTheme('text', 'muted', { font: 'micro', color: 'ink-muted' });
+  t.registerTheme('text', 'accent', { font: 'micro', color: 'ink-accent' });
   t.registerTheme('text', 'onSolid', { font: 'btn', color: 'ink-on-solid' });
   t.registerTheme('text', 'smallPrimary', { font: 'small', color: 'ink-primary' });
   t.registerTheme('text', 'smallOnSolid', { font: 'small', color: 'ink-on-solid' });
@@ -247,6 +251,9 @@ function createGalleryUITheme(isLight: boolean): Theme {
 
   t.registerTheme('panel', 'default', { background: 'box-clear', padding: 'xs' });
   t.registerTheme('panel', 'container', { background: 'box-clear', padding: 'xs' });
+  t.registerTheme('panel', 'scrim', { background: 'box-scrim', padding: 'md' });
+  t.registerTheme('panel', 'drawer', { background: 'box-drawer', padding: 'lg' });
+  t.registerTheme('panel', 'tile', { background: 'box-tile', padding: 'md' });
   t.registerTheme('panel', 'segShell', { background: 'box-seg-shell', padding: 'xs' });
 
   t.registerTheme('button', 'default', {
@@ -309,11 +316,58 @@ function registerGallerySkins(assets: ReturnType<typeof createUIHost>['assets'])
   clearCanvas.height = 4;
   assets.registerTexture('ol:clear', canvasToTexture2D(clearCanvas, 4, 4));
 
-  // Brand lockups (clean icon + spaced sans wordmark)
+  assets.registerTexture(
+    'ol:scrim-dark',
+    makeRoundedBoxTexture({ logicalW: 16, logicalH: 16, radius: 0, fill: 'rgba(4,5,9,0.68)', strokeWidth: 0 }),
+  );
+  assets.registerTexture(
+    'ol:scrim-light',
+    makeRoundedBoxTexture({ logicalW: 16, logicalH: 16, radius: 0, fill: 'rgba(244,245,247,0.72)', strokeWidth: 0 }),
+  );
+  assets.registerTexture(
+    'ol:drawer-dark',
+    makeRoundedBoxTexture({
+      logicalW: 64,
+      logicalH: 64,
+      radius: 20,
+      fill: 'rgba(11,13,20,0.95)',
+      stroke: 'rgba(255,255,255,0.14)',
+    }),
+  );
+  assets.registerTexture(
+    'ol:drawer-light',
+    makeRoundedBoxTexture({
+      logicalW: 64,
+      logicalH: 64,
+      radius: 20,
+      fill: 'rgba(255,255,255,0.96)',
+      stroke: 'rgba(11,12,15,0.12)',
+    }),
+  );
+  assets.registerTexture(
+    'ol:tile-dark',
+    makeRoundedBoxTexture({
+      logicalW: 48,
+      logicalH: 48,
+      radius: 13,
+      fill: 'rgba(255,255,255,0.035)',
+      stroke: 'rgba(255,255,255,0.10)',
+    }),
+  );
+  assets.registerTexture(
+    'ol:tile-light',
+    makeRoundedBoxTexture({
+      logicalW: 48,
+      logicalH: 48,
+      radius: 13,
+      fill: 'rgba(11,12,15,0.028)',
+      stroke: 'rgba(11,12,15,0.09)',
+    }),
+  );
+
   assets.registerTexture('ol:brand-dark', makeBrandLockupTexture(false).tex);
   assets.registerTexture('ol:brand-light', makeBrandLockupTexture(true).tex);
 
-  // 42px Solid Architectural Primary CTAs (crisp white on dark / crisp obsidian on light)
   assets.registerTexture(
     'ol:solid-dark',
     makeCapsuleTexture({ logicalW: 84, logicalH: 42, fill: '#F4F5F7', stroke: 'rgba(255,255,255,0.9)' }),
@@ -331,7 +385,6 @@ function registerGallerySkins(assets: ReturnType<typeof createUIHost>['assets'])
     makeCapsuleTexture({ logicalW: 84, logicalH: 42, fill: '#1F242D', stroke: '#1F242D' }),
   );
 
-  // 42px Hairline Glass Ghost Pills
   assets.registerTexture(
     'ol:ghost-dark',
     makeCapsuleTexture({
@@ -373,7 +426,6 @@ function registerGallerySkins(assets: ReturnType<typeof createUIHost>['assets'])
     }),
   );
 
-  // 34px Hairline Control Pills
   assets.registerTexture(
     'ol:chip-dark',
     makeCapsuleTexture({
@@ -411,7 +463,6 @@ function registerGallerySkins(assets: ReturnType<typeof createUIHost>['assets'])
     }),
   );
 
-  // 38px Gallery Segmented Switcher Shell + 30px Active Pill
   assets.registerTexture(
     'ol:seg-shell-dark',
     makeCapsuleTexture({
@@ -441,9 +492,10 @@ function registerGallerySkins(assets: ReturnType<typeof createUIHost>['assets'])
 }
 
 /**
- * Whole-site WebGL2 Architectural Gallery powered by `@orbisloom/vertecs@0.2.0`:
- * - Live transactional `host.swap('renderer.surface', ...)` across 3 museum-grade 3D installations
- * - Monochrome Swiss editorial UI rendered 100% inside WebGL2 Pass 2 with 1:1 DOM parity
+ * Whole-site WebGL2 Architectural Gallery powered by `@orbisloom/vertecs@0.3.0`:
+ * - Live transactional `host.swap('renderer.surface', ...)` across 3 CAD studio installations
+ * - Route A Quasi-DOM UI Engine (`flexGrow`, `%` sizing, `minColWidth` Grid, `overflow: 'hidden'`
+ *   WebGL Scissor clipping, built-in `scrollbar`, and `maxLines`/`ellipsis` text clamping)
  */
 export function mountVertecsWholeSite(
   container: HTMLElement,
@@ -453,6 +505,7 @@ export function mountVertecsWholeSite(
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   let lang: Lang = initial.lang;
   let style: ArtStyle = initial.style;
+  let specsOpen = false;
   let copied = false;
   let copyTimer: number | null = null;
   let pulseTarget = 0;
@@ -510,7 +563,6 @@ export function mountVertecsWholeSite(
   host.renderer.setClearColor(isLightStyle(style) ? 0xf4f5f7 : 0x050609, 1);
   host.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-  // Pre-cache both studio PMREM environments once so live host.swap() has 0ms main-thread hitch
   let cachedDarkEnv: T.Texture | null = null;
   let cachedLightEnv: T.Texture | null = null;
   const getCachedEnv = (isLight: boolean): T.Texture => {
@@ -561,6 +613,11 @@ export function mountVertecsWholeSite(
 
   const openUrl = (href: string) => window.open(href, '_blank', 'noopener');
 
+  const toggleSpecs = (open?: boolean) => {
+    specsOpen = open ?? !specsOpen;
+    rebuildUi();
+  };
+
   const triggerCopy = () => {
     navigator.clipboard?.writeText(MINIMAL_COPY[lang].installCmd);
     copied = true;
@@ -603,6 +660,207 @@ export function mountVertecsWholeSite(
     };
   };
 
+  /**
+   * Architectural Spec Sheet Overlay — directly powered by Vertecs 0.3 Route A Quasi-DOM UI:
+   * - Percentage width (`'92%'`) + `max: { w: 700 }`
+   * - Responsive `minColWidth` Grid (`minColWidth: 186` desktop / `140` mobile)
+   * - `overflow: 'hidden'` WebGL Scissor clipping + `scroll: 'y'` with built-in `scrollbar: true`
+   * - `maxLines` + `ellipsis: true` multi-line clamping + `flexGrow` footer actions
+   */
+  const buildSpecsOverlay = (portrait: boolean): UINodeDef => {
+    const c = MINIMAL_COPY[lang];
+    const scrollMaxH = portrait ? Math.max(260, Math.round(uiHost.height * 0.56)) : Math.min(360, Math.round(uiHost.height * 0.54));
+
+    return {
+      type: 'panel',
+      id: 'specs-scrim',
+      theme: 'scrim',
+      layer: 'popup',
+      width: 'fill',
+      height: 'fill',
+      layout: { direction: 'column', justify: 'center', align: 'center' },
+      interactive: true,
+      blocksInput: true,
+      onClick: () => toggleSpecs(false),
+      children: [
+        {
+          type: 'panel',
+          id: 'specs-card',
+          theme: 'drawer',
+          width: '92%',
+          max: { w: 700 },
+          height: 'auto',
+          padding: { top: portrait ? 18 : 22, right: portrait ? 16 : 24, bottom: portrait ? 18 : 22, left: portrait ? 16 : 24 },
+          layout: { direction: 'column', align: 'stretch', gap: 14 },
+          blocksInput: true,
+          children: [
+            {
+              type: 'hbox',
+              id: 'specs-head',
+              width: 'fill',
+              height: 'auto',
+              layout: { direction: 'row', justify: 'space-between', align: 'center', gap: 10 },
+              blocksInput: false,
+              children: [
+                {
+                  type: 'vbox',
+                  id: 'specs-head-text',
+                  width: 'fill',
+                  flexGrow: 1,
+                  flexShrink: 1,
+                  min: { w: 120 },
+                  height: 'auto',
+                  layout: { direction: 'column', align: 'stretch', gap: 4 },
+                  blocksInput: false,
+                  children: [
+                    {
+                      type: 'text',
+                      id: 'specs-title',
+                      theme: 'default',
+                      width: 'fill',
+                      text: c.specsHeader,
+                      maxLines: 1,
+                      ellipsis: true,
+                      blocksInput: false,
+                    },
+                    {
+                      type: 'text',
+                      id: 'specs-sub',
+                      theme: 'muted',
+                      width: 'fill',
+                      text: c.specsSub,
+                      maxLines: 1,
+                      ellipsis: true,
+                      blocksInput: false,
+                    },
+                  ],
+                },
+                {
+                  type: 'button',
+                  id: 'btn-specs-close',
+                  theme: 'ctrl',
+                  height: 34,
+                  flexShrink: 0,
+                  alignSelf: 'center',
+                  label: c.specsClose,
+                  padding: { top: 0, right: 12, bottom: 0, left: 12 },
+                  onClick: () => toggleSpecs(false),
+                },
+              ],
+            },
+            {
+              type: 'vbox',
+              id: 'specs-scroll',
+              width: 'fill',
+              height: 'auto',
+              max: { h: scrollMaxH },
+              overflow: 'hidden',
+              scroll: 'y',
+              scrollbar: true,
+              padding: { top: 2, right: 10, bottom: 4, left: 2 },
+              layout: {
+                direction: 'row',
+                minColWidth: portrait ? 136 : 190,
+                gap: 10,
+                crossGap: 10,
+              },
+              children: c.specsTiles.map((tile) => ({
+                type: 'panel' as const,
+                id: `spec-tile-${tile.index}`,
+                theme: 'tile',
+                width: 'fill',
+                height: 'auto',
+                padding: { top: 13, right: 14, bottom: 13, left: 14 },
+                layout: { direction: 'column', align: 'stretch', gap: 6 },
+                blocksInput: false,
+                children: [
+                  {
+                    type: 'hbox',
+                    id: `spec-row-${tile.index}`,
+                    width: 'fill',
+                    height: 'auto',
+                    layout: { direction: 'row', justify: 'space-between', align: 'center', gap: 6 },
+                    blocksInput: false,
+                    children: [
+                      {
+                        type: 'text',
+                        id: `spec-idx-${tile.index}`,
+                        theme: 'muted',
+                        text: tile.index,
+                        blocksInput: false,
+                      },
+                      {
+                        type: 'text',
+                        id: `spec-metric-${tile.index}`,
+                        theme: 'accent',
+                        text: tile.metric,
+                        maxLines: 1,
+                        ellipsis: true,
+                        blocksInput: false,
+                      },
+                    ],
+                  },
+                  {
+                    type: 'text',
+                    id: `spec-name-${tile.index}`,
+                    theme: 'tileTitle',
+                    width: 'fill',
+                    text: tile.title,
+                    maxLines: 1,
+                    ellipsis: true,
+                    blocksInput: false,
+                  },
+                  {
+                    type: 'text',
+                    id: `spec-desc-${tile.index}`,
+                    theme: 'subtle',
+                    width: 'fill',
+                    text: tile.desc,
+                    maxLines: 2,
+                    ellipsis: true,
+                    blocksInput: false,
+                  },
+                ],
+              })),
+            },
+            {
+              type: 'hbox',
+              id: 'specs-actions',
+              width: 'fill',
+              height: 'auto',
+              layout: { direction: 'row', align: 'center', gap: 9 },
+              blocksInput: false,
+              children: [
+                {
+                  type: 'button',
+                  id: 'btn-specs-bench',
+                  theme: 'primary',
+                  width: 'fill',
+                  flexGrow: portrait ? 1.75 : 1.2,
+                  height: 40,
+                  label: portrait ? c.ctaBenchShort : c.ctaBench,
+                  padding: { top: 0, right: portrait ? 10 : 14, bottom: 0, left: portrait ? 10 : 14 },
+                  onClick: () => openUrl(URLS.benchmarks),
+                },
+                {
+                  type: 'button',
+                  id: 'btn-specs-docs',
+                  theme: 'ghost',
+                  width: 'fill',
+                  flexGrow: 1,
+                  height: 40,
+                  label: `${c.linkDocs}  ↗`,
+                  padding: { top: 0, right: portrait ? 10 : 14, bottom: 0, left: portrait ? 10 : 14 },
+                  onClick: () => openUrl(URLS.docs),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+  };
+
   const buildTree = (): UINodeDef => {
     const c = MINIMAL_COPY[lang];
     const portrait = window.innerHeight > window.innerWidth;
@@ -627,6 +885,7 @@ export function mountVertecsWholeSite(
           textureKey: isLight ? 'ol:brand-light' : 'ol:brand-dark',
           width: portrait ? 120 : 136,
           height: portrait ? 26 : 30,
+          fit: 'contain',
           blocksInput: false,
         },
         ...(portrait ? [] : [buildStyleSwitcher(false)]),
@@ -664,9 +923,11 @@ export function mountVertecsWholeSite(
     const installLabel = copied ? c.copied : `$ ${c.installCmd}`;
     const installTheme = copied ? 'monoCopied' : portrait ? 'monoGhostMobile' : 'monoGhost';
 
+    const baseChildren: UINodeDef[] = [topBar];
+
     if (portrait) {
-      // Mobile Portrait: 3D centerpiece upper half + thumb switcher + crisp lower anchor
-      const mobileLower: UINodeDef = {
+      // Uses Vertecs 0.3 `width: '100%'` + `max: { w: 326 }` + weighted `flexGrow` (1.95 : 1)
+      baseChildren.push({
         type: 'vbox',
         id: 'mobile-lower',
         width: 'fill',
@@ -683,21 +944,23 @@ export function mountVertecsWholeSite(
             textureKey: hl.key,
             width: hl.width,
             height: hl.height,
+            fit: 'contain',
             blocksInput: false,
           },
           {
             type: 'vbox',
             id: 'mobile-ctas',
-            width: 'auto',
+            width: '100%',
+            max: { w: 326 },
             height: 'auto',
-            layout: { direction: 'column', align: 'center', gap: 9 },
+            layout: { direction: 'column', align: 'stretch', gap: 9 },
             blocksInput: false,
             children: [
               {
                 type: 'button',
                 id: 'btn-bench',
                 theme: 'primary',
-                width: 326,
+                width: 'fill',
                 height: 42,
                 label: c.ctaBenchShort,
                 padding: { top: 0, right: 20, bottom: 0, left: 20 },
@@ -706,7 +969,7 @@ export function mountVertecsWholeSite(
               {
                 type: 'hbox',
                 id: 'mobile-ctas-row2',
-                width: 'auto',
+                width: 'fill',
                 height: 'auto',
                 layout: { direction: 'row', align: 'center', gap: 9 },
                 blocksInput: false,
@@ -715,7 +978,8 @@ export function mountVertecsWholeSite(
                     type: 'button',
                     id: 'btn-install',
                     theme: installTheme,
-                    width: 212,
+                    width: 'fill',
+                    flexGrow: 1.95,
                     height: 42,
                     label: installLabel,
                     padding: { top: 0, right: 10, bottom: 0, left: 10 },
@@ -725,10 +989,11 @@ export function mountVertecsWholeSite(
                     type: 'button',
                     id: 'btn-github',
                     theme: 'ghost',
-                    width: 105,
+                    width: 'fill',
+                    flexGrow: 1,
                     height: 42,
                     label: c.ctaGithub,
-                    padding: { top: 0, right: 12, bottom: 0, left: 12 },
+                    padding: { top: 0, right: 10, bottom: 0, left: 10 },
                     onClick: () => openUrl(URLS.github),
                   },
                 ],
@@ -747,7 +1012,9 @@ export function mountVertecsWholeSite(
                 type: 'text',
                 id: 'live-stats',
                 theme: 'muted',
-                text: `${fps} FPS  ·  VERTECS 0.2`,
+                text: `${fps} FPS  ·  VERTECS 0.3`,
+                maxLines: 1,
+                ellipsis: true,
                 blocksInput: false,
               },
               {
@@ -755,9 +1022,18 @@ export function mountVertecsWholeSite(
                 id: 'mobile-links',
                 width: 'auto',
                 height: 'auto',
-                layout: { direction: 'row', align: 'center', gap: 8 },
+                layout: { direction: 'row', align: 'center', gap: 6 },
                 blocksInput: false,
                 children: [
+                  {
+                    type: 'button',
+                    id: 'link-specs',
+                    theme: 'link',
+                    height: 28,
+                    label: c.linkSpecs,
+                    padding: { top: 0, right: 6, bottom: 0, left: 6 },
+                    onClick: () => toggleSpecs(true),
+                  },
                   {
                     type: 'button',
                     id: 'link-orig',
@@ -781,142 +1057,147 @@ export function mountVertecsWholeSite(
             ],
           },
         ],
-      };
-
-      return {
-        type: 'panel',
-        id: 'site-root',
-        theme: 'container',
+      });
+    } else {
+      baseChildren.push({
+        type: 'hbox',
+        id: 'desktop-footer',
         width: 'fill',
-        height: 'fill',
+        height: 'auto',
+        anchor: { anchor: 'BOTTOM_LEFT', offsetX: 0, offsetY: 0 },
+        padding: { top: 12, right: padX, bottom: 30, left: padX },
+        layout: { direction: 'row', justify: 'space-between', align: 'end', gap: 24 },
         blocksInput: false,
-        children: [topBar, mobileLower],
-      };
+        children: [
+          {
+            type: 'vbox',
+            id: 'footer-left',
+            width: 'auto',
+            height: 'auto',
+            layout: { direction: 'column', align: 'start', gap: 10 },
+            blocksInput: false,
+            children: [
+              {
+                type: 'text',
+                id: 'sub-tag',
+                theme: 'muted',
+                text: `${c.subTag}  ·  ${fps} FPS`,
+                maxLines: 1,
+                ellipsis: true,
+                blocksInput: false,
+              },
+              {
+                type: 'image',
+                id: 'headline-img',
+                textureKey: hl.key,
+                width: hl.width,
+                height: hl.height,
+                fit: 'contain',
+                blocksInput: false,
+              },
+            ],
+          },
+          {
+            type: 'vbox',
+            id: 'footer-right',
+            width: 'auto',
+            height: 'auto',
+            layout: { direction: 'column', align: 'end', gap: 12 },
+            blocksInput: false,
+            children: [
+              {
+                type: 'hbox',
+                id: 'desktop-ctas',
+                width: 'auto',
+                height: 'auto',
+                layout: { direction: 'row', align: 'center', gap: 9 },
+                blocksInput: false,
+                children: [
+                  {
+                    type: 'button',
+                    id: 'btn-bench',
+                    theme: 'primary',
+                    height: 42,
+                    label: c.ctaBench,
+                    padding: { top: 0, right: 20, bottom: 0, left: 20 },
+                    onClick: () => openUrl(URLS.benchmarks),
+                  },
+                  {
+                    type: 'button',
+                    id: 'btn-install',
+                    theme: installTheme,
+                    width: 216,
+                    height: 42,
+                    label: installLabel,
+                    padding: { top: 0, right: 16, bottom: 0, left: 16 },
+                    onClick: triggerCopy,
+                  },
+                  {
+                    type: 'button',
+                    id: 'btn-github',
+                    theme: 'ghost',
+                    height: 42,
+                    label: c.ctaGithub,
+                    padding: { top: 0, right: 18, bottom: 0, left: 18 },
+                    onClick: () => openUrl(URLS.github),
+                  },
+                ],
+              },
+              {
+                type: 'hbox',
+                id: 'desktop-links',
+                width: 'auto',
+                height: 'auto',
+                layout: { direction: 'row', align: 'center', gap: 10 },
+                blocksInput: false,
+                children: [
+                  {
+                    type: 'button',
+                    id: 'link-specs',
+                    theme: 'link',
+                    height: 26,
+                    label: c.linkSpecs,
+                    padding: { top: 0, right: 6, bottom: 0, left: 6 },
+                    onClick: () => toggleSpecs(true),
+                  },
+                  {
+                    type: 'button',
+                    id: 'link-orig',
+                    theme: 'link',
+                    height: 26,
+                    label: c.linkOrig,
+                    padding: { top: 0, right: 6, bottom: 0, left: 6 },
+                    onClick: () => openUrl(URLS.demoOrig),
+                  },
+                  {
+                    type: 'button',
+                    id: 'link-vert',
+                    theme: 'link',
+                    height: 26,
+                    label: c.linkVert,
+                    padding: { top: 0, right: 6, bottom: 0, left: 6 },
+                    onClick: () => openUrl(URLS.demoVert),
+                  },
+                  {
+                    type: 'button',
+                    id: 'link-docs',
+                    theme: 'link',
+                    height: 26,
+                    label: c.linkDocs,
+                    padding: { top: 0, right: 6, bottom: 0, left: 6 },
+                    onClick: () => openUrl(URLS.docs),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
     }
 
-    // Desktop Widescreen: Architectural Split Footer — leaves 82% pure uninterrupted 3D canvas!
-    const desktopFooter: UINodeDef = {
-      type: 'hbox',
-      id: 'desktop-footer',
-      width: 'fill',
-      height: 'auto',
-      anchor: { anchor: 'BOTTOM_LEFT', offsetX: 0, offsetY: 0 },
-      padding: { top: 12, right: padX, bottom: 30, left: padX },
-      layout: { direction: 'row', justify: 'space-between', align: 'end', gap: 24 },
-      blocksInput: false,
-      children: [
-        {
-          type: 'vbox',
-          id: 'footer-left',
-          width: 'auto',
-          height: 'auto',
-          layout: { direction: 'column', align: 'start', gap: 10 },
-          blocksInput: false,
-          children: [
-            {
-              type: 'text',
-              id: 'sub-tag',
-              theme: 'muted',
-              text: `${c.subTag}  ·  ${fps} FPS`,
-              blocksInput: false,
-            },
-            {
-              type: 'image',
-              id: 'headline-img',
-              textureKey: hl.key,
-              width: hl.width,
-              height: hl.height,
-              blocksInput: false,
-            },
-          ],
-        },
-        {
-          type: 'vbox',
-          id: 'footer-right',
-          width: 'auto',
-          height: 'auto',
-          layout: { direction: 'column', align: 'end', gap: 12 },
-          blocksInput: false,
-          children: [
-            {
-              type: 'hbox',
-              id: 'desktop-ctas',
-              width: 'auto',
-              height: 'auto',
-              layout: { direction: 'row', align: 'center', gap: 9 },
-              blocksInput: false,
-              children: [
-                {
-                  type: 'button',
-                  id: 'btn-bench',
-                  theme: 'primary',
-                  height: 42,
-                  label: c.ctaBench,
-                  padding: { top: 0, right: 20, bottom: 0, left: 20 },
-                  onClick: () => openUrl(URLS.benchmarks),
-                },
-                {
-                  type: 'button',
-                  id: 'btn-install',
-                  theme: installTheme,
-                  width: 216,
-                  height: 42,
-                  label: installLabel,
-                  padding: { top: 0, right: 16, bottom: 0, left: 16 },
-                  onClick: triggerCopy,
-                },
-                {
-                  type: 'button',
-                  id: 'btn-github',
-                  theme: 'ghost',
-                  height: 42,
-                  label: c.ctaGithub,
-                  padding: { top: 0, right: 18, bottom: 0, left: 18 },
-                  onClick: () => openUrl(URLS.github),
-                },
-              ],
-            },
-            {
-              type: 'hbox',
-              id: 'desktop-links',
-              width: 'auto',
-              height: 'auto',
-              layout: { direction: 'row', align: 'center', gap: 10 },
-              blocksInput: false,
-              children: [
-                {
-                  type: 'button',
-                  id: 'link-orig',
-                  theme: 'link',
-                  height: 26,
-                  label: c.linkOrig,
-                  padding: { top: 0, right: 6, bottom: 0, left: 6 },
-                  onClick: () => openUrl(URLS.demoOrig),
-                },
-                {
-                  type: 'button',
-                  id: 'link-vert',
-                  theme: 'link',
-                  height: 26,
-                  label: c.linkVert,
-                  padding: { top: 0, right: 6, bottom: 0, left: 6 },
-                  onClick: () => openUrl(URLS.demoVert),
-                },
-                {
-                  type: 'button',
-                  id: 'link-docs',
-                  theme: 'link',
-                  height: 26,
-                  label: c.linkDocs,
-                  padding: { top: 0, right: 6, bottom: 0, left: 6 },
-                  onClick: () => openUrl(URLS.docs),
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    };
+    if (specsOpen) {
+      baseChildren.push(buildSpecsOverlay(portrait));
+    }
 
     return {
       type: 'panel',
@@ -925,7 +1206,7 @@ export function mountVertecsWholeSite(
       width: 'fill',
       height: 'fill',
       blocksInput: false,
-      children: [topBar, desktopFooter],
+      children: baseChildren,
     };
   };
 
@@ -968,13 +1249,20 @@ export function mountVertecsWholeSite(
     canvas.style.cursor = uiHost.blocksAt(x, y) ? 'pointer' : 'default';
   };
   const onPointerDown = (e: PointerEvent) => {
+    if (specsOpen) return;
     const rect = container.getBoundingClientRect();
     if (!uiHost.blocksAt(e.clientX - rect.left, e.clientY - rect.top)) {
       game.commands.dispatch({ source: 'visitor:bg', op: 'loom.pulse', args: { boost: 0.65 } });
     }
   };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && specsOpen) {
+      toggleSpecs(false);
+    }
+  };
 
   window.addEventListener('resize', syncSize, { passive: true });
+  window.addEventListener('keydown', onKeyDown);
   container.addEventListener('pointermove', onPointerMove, { passive: true });
   container.addEventListener('pointerdown', onPointerDown, { passive: true });
 
@@ -997,8 +1285,6 @@ export function mountVertecsWholeSite(
     const portrait = window.innerHeight > window.innerWidth;
     const elapsedSec = (nowMs - startMs) * 0.001;
     const yaw = smooth.x * 0.42 + Math.sin(elapsedSec * 0.18) * 0.12;
-    // Desktop: sculptural center fills upper 80% unobstructed with crisp margin below top switcher;
-    // Mobile: full azimuth ring fits cleanly inside 390px viewport with left/right breathing room.
     const dist = portrait ? 15.0 : 9.1;
     const focusY = portrait ? -1.48 : -0.18;
     camera.position.set(Math.sin(yaw) * dist, 0.42 - smooth.y * 0.48 + focusY, Math.cos(yaw) * dist);
@@ -1008,12 +1294,12 @@ export function mountVertecsWholeSite(
 
     fpsAccum += dt;
     fpsFrames++;
-    if (nowMs - lastHudMs >= 900 && fpsAccum > 0) {
+    if (nowMs - lastHudMs >= 1100 && fpsAccum > 0) {
       const nextFps = Math.round(fpsFrames / fpsAccum);
       fpsAccum = 0;
       fpsFrames = 0;
       lastHudMs = nowMs;
-      if (Math.abs(nextFps - fps) >= 3) {
+      if (Math.abs(nextFps - fps) >= 5) {
         fps = nextFps;
         rebuildUi();
       }
@@ -1044,6 +1330,7 @@ export function mountVertecsWholeSite(
       cancelAnimationFrame(rafId);
       if (copyTimer) clearTimeout(copyTimer);
       window.removeEventListener('resize', syncSize);
+      window.removeEventListener('keydown', onKeyDown);
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerdown', onPointerDown);
       mountedUi?.destroy();
