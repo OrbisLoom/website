@@ -22,6 +22,7 @@ import {
   ObsidianAstrolabePlugin,
   PorcelainGlassPlugin,
   SilkLoomPlugin,
+  buildStudioEnvironment,
 } from './studioPlugins';
 
 export interface VertecsSiteCallbacks {
@@ -454,6 +455,7 @@ export function mountVertecsWholeSite(
   let style: ArtStyle = initial.style;
   let copied = false;
   let copyTimer: number | null = null;
+  let pulseTarget = 0;
   let pulseValue = 0;
   let waveValue = 0;
   let fps = 60;
@@ -479,7 +481,7 @@ export function mountVertecsWholeSite(
     summary: 'Trigger studio pulse ripple',
     args: S.obj({ boost: S.num({ min: 0.1, max: 2 }) }),
     handler: ({ boost }: { boost: number }) => {
-      pulseValue = Math.min(1.2, pulseValue + boost);
+      pulseTarget = Math.min(1.0, pulseTarget + boost);
       waveValue = 1.0;
       return { ok: true };
     },
@@ -490,8 +492,9 @@ export function mountVertecsWholeSite(
       name: 'PulseDecaySystem',
       phase: 'physics',
       run({ dt }) {
-        pulseValue = Math.max(0, pulseValue - dt * 1.4);
-        waveValue = Math.max(0, waveValue - dt * 0.85);
+        pulseTarget = Math.max(0, pulseTarget - dt * 1.15);
+        pulseValue += (pulseTarget - pulseValue) * Math.min(1, dt * 6.5);
+        waveValue = Math.max(0, waveValue - dt * 0.72);
       },
     }),
   );
@@ -507,10 +510,22 @@ export function mountVertecsWholeSite(
   host.renderer.setClearColor(isLightStyle(style) ? 0xf4f5f7 : 0x050609, 1);
   host.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
+  // Pre-cache both studio PMREM environments once so live host.swap() has 0ms main-thread hitch
+  let cachedDarkEnv: T.Texture | null = null;
+  let cachedLightEnv: T.Texture | null = null;
+  const getCachedEnv = (isLight: boolean): T.Texture => {
+    if (isLight) {
+      if (!cachedLightEnv) cachedLightEnv = buildStudioEnvironment(host.renderer, true);
+      return cachedLightEnv;
+    }
+    if (!cachedDarkEnv) cachedDarkEnv = buildStudioEnvironment(host.renderer, false);
+    return cachedDarkEnv;
+  };
+
   const plugins: Record<ArtStyle, ObsidianAstrolabePlugin | SilkLoomPlugin | PorcelainGlassPlugin> = {
-    obsidian: new ObsidianAstrolabePlugin(() => pulseValue, () => waveValue),
-    silk: new SilkLoomPlugin(() => pulseValue, () => smooth),
-    porcelain: new PorcelainGlassPlugin(() => pulseValue),
+    obsidian: new ObsidianAstrolabePlugin(() => pulseValue, () => waveValue, getCachedEnv),
+    silk: new SilkLoomPlugin(() => pulseValue, () => smooth, getCachedEnv),
+    porcelain: new PorcelainGlassPlugin(() => pulseValue, getCachedEnv),
   };
   host.use(plugins[style]);
 
@@ -549,7 +564,6 @@ export function mountVertecsWholeSite(
   const triggerCopy = () => {
     navigator.clipboard?.writeText(MINIMAL_COPY[lang].installCmd);
     copied = true;
-    game.commands.dispatch({ source: 'visitor:ui', op: 'loom.pulse', args: { boost: 0.7 } });
     rebuildUi();
     if (copyTimer) clearTimeout(copyTimer);
     copyTimer = window.setTimeout(() => {
@@ -845,9 +859,10 @@ export function mountVertecsWholeSite(
                   type: 'button',
                   id: 'btn-install',
                   theme: installTheme,
+                  width: 216,
                   height: 42,
                   label: installLabel,
-                  padding: { top: 0, right: 18, bottom: 0, left: 18 },
+                  padding: { top: 0, right: 16, bottom: 0, left: 16 },
                   onClick: triggerCopy,
                 },
                 {
@@ -921,6 +936,7 @@ export function mountVertecsWholeSite(
     } else {
       mountedUi.update(tree);
     }
+    uiHost.ui.layoutNow();
   }
 
   const syncSize = () => {
@@ -943,6 +959,7 @@ export function mountVertecsWholeSite(
   rebuildUi();
 
   const onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
     const rect = container.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -953,7 +970,7 @@ export function mountVertecsWholeSite(
   const onPointerDown = (e: PointerEvent) => {
     const rect = container.getBoundingClientRect();
     if (!uiHost.blocksAt(e.clientX - rect.left, e.clientY - rect.top)) {
-      game.commands.dispatch({ source: 'visitor:bg', op: 'loom.pulse', args: { boost: 0.9 } });
+      game.commands.dispatch({ source: 'visitor:bg', op: 'loom.pulse', args: { boost: 0.65 } });
     }
   };
 
@@ -1015,7 +1032,6 @@ export function mountVertecsWholeSite(
       if (styleChanged) {
         host.renderer.setClearColor(isLightStyle(style) ? 0xf4f5f7 : 0x050609, 1);
         host.swap('renderer.surface', plugins[style]);
-        game.commands.dispatch({ source: 'visitor:swap', op: 'loom.pulse', args: { boost: 0.7 } });
       }
       if (lightChanged) {
         uiHost.ui.setTheme(createGalleryUITheme(isLightStyle(style)));
@@ -1033,6 +1049,8 @@ export function mountVertecsWholeSite(
       mountedUi?.destroy();
       uiHost.dispose();
       host.dispose();
+      cachedDarkEnv?.dispose();
+      cachedLightEnv?.dispose();
       game.destroy();
       container.innerHTML = '';
     },

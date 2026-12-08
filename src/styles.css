@@ -350,6 +350,7 @@ body {
 .gal-btn-mono {
   font-family: var(--font-mono);
   font-size: 12px;
+  min-width: 216px;
 }
 
 .gal-copy-label.is-copied {
@@ -466,6 +467,7 @@ body {
 
   .gal-btn-mono {
     font-size: 11px;
+    min-width: 0;
   }
 
   .gal-meta-row {

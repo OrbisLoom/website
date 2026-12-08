@@ -183,13 +183,16 @@ export class ObsidianAstrolabePlugin implements ScenePlugin {
   private mats: T.Material[] = [];
   private lights: T.Light[] = [];
 
+  private carriageAngle = 0;
+
   constructor(
     private readonly getPulse: () => number,
     private readonly getWave: () => number,
+    private readonly getEnv: (isLight: boolean) => T.Texture,
   ) {}
 
   mount(ctx: SceneContext): void {
-    this.envTex = buildStudioEnvironment(ctx.renderer, false);
+    this.envTex = this.getEnv(false);
     ctx.scene.environment = this.envTex;
     this.grainTex = makeBrushedGrainTexture();
 
@@ -427,7 +430,8 @@ export class ObsidianAstrolabePlugin implements ScenePlugin {
       this.coreGroup.rotation.y = t * 0.16;
     }
     if (this.carriage) {
-      this.carriage.rotation.y = t * 0.42 + pulse * 0.5;
+      this.carriageAngle += frame.dt * (0.42 + pulse * 0.75);
+      this.carriage.rotation.y = this.carriageAngle;
     }
     if (this.midGimbal) {
       this.midGimbal.rotation.y = -t * 0.22;
@@ -453,7 +457,7 @@ export class ObsidianAstrolabePlugin implements ScenePlugin {
     for (const l of this.lights) ctx.scene.remove(l);
     this.lights.length = 0;
     if (ctx.scene.environment === this.envTex) ctx.scene.environment = null;
-    this.envTex?.dispose();
+    this.envTex = null;
     this.grainTex?.dispose();
     this.bgMat?.dispose();
     for (const g of this.geos) g.dispose();
@@ -486,10 +490,11 @@ export class SilkLoomPlugin implements ScenePlugin {
   constructor(
     private readonly getPulse: () => number,
     private readonly getPointer: () => { x: number; y: number },
+    private readonly getEnv: (isLight: boolean) => T.Texture,
   ) {}
 
   mount(ctx: SceneContext): void {
-    this.envTex = buildStudioEnvironment(ctx.renderer, false);
+    this.envTex = this.getEnv(false);
     ctx.scene.environment = this.envTex;
 
     this.bgScene = new T.Scene();
@@ -682,7 +687,7 @@ export class SilkLoomPlugin implements ScenePlugin {
     for (const l of this.lights) ctx.scene.remove(l);
     this.lights.length = 0;
     if (ctx.scene.environment === this.envTex) ctx.scene.environment = null;
-    this.envTex?.dispose();
+    this.envTex = null;
     this.bgMat?.dispose();
     for (const g of this.geos) g.dispose();
     for (const m of this.mats) m.dispose();
@@ -714,10 +719,15 @@ export class PorcelainGlassPlugin implements ScenePlugin {
   private mats: T.Material[] = [];
   private lights: T.Light[] = [];
 
-  constructor(private readonly getPulse: () => number) {}
+  private helixAngle = 0;
+
+  constructor(
+    private readonly getPulse: () => number,
+    private readonly getEnv: (isLight: boolean) => T.Texture,
+  ) {}
 
   mount(ctx: SceneContext): void {
-    this.envTex = buildStudioEnvironment(ctx.renderer, true);
+    this.envTex = this.getEnv(true);
     ctx.scene.environment = this.envTex;
     this.grainTex = makeBrushedGrainTexture();
 
@@ -896,7 +906,8 @@ export class PorcelainGlassPlugin implements ScenePlugin {
       this.bgMat.uniforms.uPulse.value = pulse;
     }
     if (this.innerHelix) {
-      this.innerHelix.rotation.y = t * 0.24 + pulse * 0.4;
+      this.helixAngle += frame.dt * (0.24 + pulse * 0.55);
+      this.innerHelix.rotation.y = this.helixAngle;
       this.innerHelix.rotation.x = Math.sin(t * 0.35) * 0.18;
     }
     if (this.outerBlade) {
@@ -912,7 +923,7 @@ export class PorcelainGlassPlugin implements ScenePlugin {
     for (const l of this.lights) ctx.scene.remove(l);
     this.lights.length = 0;
     if (ctx.scene.environment === this.envTex) ctx.scene.environment = null;
-    this.envTex?.dispose();
+    this.envTex = null;
     this.grainTex?.dispose();
     this.shadowTex?.dispose();
     this.bgMat?.dispose();
